@@ -1,0 +1,465 @@
+.shell {
+  width: min(980px, 100%);
+  margin: 0 auto;
+  color: var(--ink, #273238);
+}
+
+.meta {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 18px;
+}
+
+.kicker {
+  margin: 0 0 6px;
+  color: var(--coral-dark, #c94d42);
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.title {
+  margin: 0;
+  font-size: clamp(1.8rem, 4vw, 2.8rem);
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+}
+
+.lessonSettings {
+  margin: 8px 0 0;
+  color: var(--muted, #66747a);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.progressText {
+  flex: 0 0 auto;
+  color: var(--muted, #66747a);
+  font-weight: 900;
+}
+
+.progressTrack {
+  height: 9px;
+  margin-bottom: 22px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: inset 0 0 0 1px rgba(39, 50, 56, 0.05);
+}
+
+.progressValue {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--mint, #79c7a5);
+  transition: width 280ms ease;
+}
+
+.card {
+  min-height: 500px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 0.78fr);
+  gap: 28px;
+  padding: 30px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 32px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: var(--shadow, 0 24px 70px rgba(77, 56, 34, 0.12));
+}
+
+.promptPanel,
+.resultPanel {
+  min-width: 0;
+  border-radius: 24px;
+}
+
+.promptPanel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 26px;
+  text-align: center;
+}
+
+.promptLabel {
+  margin: 0 0 8px;
+  color: var(--muted, #66747a);
+  font-weight: 800;
+}
+
+.targetWord {
+  margin: 0 0 15px;
+  font-size: clamp(3.5rem, 9vw, 6.4rem);
+  line-height: 0.98;
+  letter-spacing: -0.055em;
+}
+
+.targetHint {
+  min-height: 46px;
+  max-width: 410px;
+  margin: 0 0 24px;
+  color: var(--muted, #66747a);
+  line-height: 1.5;
+}
+
+.recordButton {
+  width: 92px;
+  height: 92px;
+  border: 8px solid #fde1dc;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--coral, #ef6a5b);
+  box-shadow: 0 12px 28px rgba(210, 79, 68, 0.24);
+  color: #fff;
+  font-size: 1.9rem;
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+
+.recordButton:hover:not(:disabled) {
+  transform: scale(1.04);
+}
+
+.recordButton:focus-visible,
+.primaryButton:focus-visible,
+.secondaryButton:focus-visible,
+.quietButton:focus-visible,
+.skipButton:focus-visible,
+.prototypeActions button:focus-visible {
+  outline: 4px solid rgba(74, 129, 158, 0.28);
+  outline-offset: 3px;
+}
+
+.recordButton:disabled,
+.prototypeActions button:disabled {
+  cursor: wait;
+  opacity: 0.58;
+}
+
+.recording {
+  animation: pulse 1.35s ease-in-out infinite;
+}
+
+.recordCaption {
+  margin-top: 15px;
+  font-size: 0.8rem;
+  font-weight: 900;
+}
+
+.resultMessage {
+  max-width: 440px;
+  margin: 17px 0 0;
+  padding: 11px 14px;
+  border-radius: 13px;
+  background: #eef7f4;
+  color: #315d50;
+  font-size: 0.84rem;
+  font-weight: 750;
+  line-height: 1.45;
+}
+
+.errorMessage {
+  background: #fff0ed;
+  color: #a33d35;
+}
+
+.resultPanel {
+  min-height: 330px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 30px;
+  background: #fff7df;
+  text-align: center;
+}
+
+.resultPanel h3 {
+  margin: 0 0 9px;
+  font-size: 1.35rem;
+}
+
+.resultPanel p {
+  max-width: 300px;
+  margin: 0 0 20px;
+  color: var(--muted, #66747a);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.state_uncertain {
+  background: #eef6fb;
+}
+
+.state_retry {
+  background: #fff7df;
+}
+
+.state_audio_error {
+  background: #fff0ed;
+}
+
+.state_accepted {
+  background: #ecf8ef;
+}
+
+.rewardPlaceholder,
+.stateMark,
+.completionMark {
+  width: 94px;
+  height: 94px;
+  margin-bottom: 20px;
+  border: 2px dashed #d9bf72;
+  border-radius: 31px;
+  display: grid;
+  place-items: center;
+  color: #9d8135;
+  font-size: 2rem;
+  font-weight: 900;
+}
+
+.stateMark {
+  border-style: solid;
+  border-color: rgba(39, 50, 56, 0.1);
+  background: rgba(255, 255, 255, 0.64);
+  color: var(--ink, #273238);
+}
+
+.rewardSymbol {
+  margin-bottom: 13px;
+  filter: drop-shadow(0 12px 10px rgba(67, 86, 50, 0.13));
+  font-size: 7.2rem;
+  line-height: 1;
+  animation: rewardPop 420ms cubic-bezier(0.2, 1.35, 0.4, 1) both;
+}
+
+.resultActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.primaryButton,
+.secondaryButton,
+.quietButton {
+  min-height: 48px;
+  border-radius: 14px;
+  padding: 0 20px;
+  font-weight: 900;
+}
+
+.primaryButton {
+  border: 0;
+  background: var(--coral, #ef6a5b);
+  box-shadow: 0 6px 0 #c94f44;
+  color: #fff;
+}
+
+.secondaryButton {
+  border: 0;
+  background: var(--ink, #273238);
+  color: #fff;
+}
+
+.quietButton {
+  border: 1px solid rgba(39, 50, 56, 0.16);
+  background: #fff;
+  color: var(--ink, #273238);
+}
+
+.primaryButton:hover,
+.secondaryButton:hover,
+.quietButton:hover {
+  transform: translateY(-1px);
+}
+
+.prototypeNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  margin-top: 18px;
+  padding: 16px 18px;
+  border: 1px solid #cce2e8;
+  border-radius: 17px;
+  background: rgba(241, 250, 252, 0.88);
+  color: #3f626c;
+  font-size: 0.84rem;
+}
+
+.prototypeNotice strong {
+  color: var(--ink, #273238);
+}
+
+.prototypeNotice p {
+  margin: 4px 0 0;
+  line-height: 1.5;
+}
+
+.noticeMark {
+  width: 25px;
+  height: 25px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #7eb6c5;
+  color: #fff;
+  font-weight: 900;
+}
+
+.prototypeControls {
+  margin-top: 12px;
+  padding: 14px 17px;
+  border: 1px dashed rgba(39, 50, 56, 0.24);
+  border-radius: 17px;
+  background: rgba(255, 255, 255, 0.56);
+  color: var(--muted, #66747a);
+  font-size: 0.82rem;
+}
+
+.prototypeControls summary {
+  cursor: pointer;
+  color: var(--ink, #273238);
+  font-weight: 900;
+}
+
+.prototypeControls p {
+  margin: 10px 0;
+}
+
+.prototypeActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.prototypeActions button {
+  min-height: 38px;
+  border: 1px solid #cad9dc;
+  border-radius: 10px;
+  padding: 0 12px;
+  background: #fff;
+  color: var(--ink, #273238);
+  font-weight: 850;
+}
+
+.skipButton {
+  display: block;
+  margin: 14px auto 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted, #66747a);
+  font-size: 0.84rem;
+  font-weight: 850;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.completion {
+  grid-column: 1 / -1;
+  min-height: 430px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 30px;
+  text-align: center;
+}
+
+.completionMark {
+  border: 0;
+  border-radius: 50%;
+  background: #dff3e5;
+  color: #3e8757;
+  font-size: 2.7rem;
+}
+
+.completion h2 {
+  margin: 2px 0 9px;
+  font-size: clamp(2.3rem, 6vw, 3.7rem);
+  letter-spacing: -0.045em;
+}
+
+.completion p {
+  margin: 0 0 8px;
+  color: var(--muted, #66747a);
+}
+
+.completion .savedNote {
+  margin-bottom: 25px;
+  font-size: 0.82rem;
+}
+
+.emptyState {
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding: 60px 30px;
+  border: 1px solid rgba(39, 50, 56, 0.08);
+  border-radius: 28px;
+  background: #fff;
+  text-align: center;
+}
+
+.emptyState h2 {
+  margin: 0 0 8px;
+}
+
+.emptyState p {
+  margin: 0;
+  color: var(--muted, #66747a);
+}
+
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 106, 91, 0.4); }
+  50% { box-shadow: 0 0 0 18px rgba(239, 106, 91, 0); }
+}
+
+@keyframes rewardPop {
+  from { opacity: 0; transform: scale(0.4) rotate(-8deg); }
+  to { opacity: 1; transform: scale(1) rotate(2deg); }
+}
+
+@media (max-width: 760px) {
+  .meta {
+    align-items: flex-start;
+  }
+
+  .card {
+    min-height: 0;
+    grid-template-columns: 1fr;
+    padding: 17px;
+    border-radius: 24px;
+  }
+
+  .promptPanel {
+    padding: 26px 12px 12px;
+  }
+
+  .resultPanel {
+    min-height: 270px;
+    padding: 24px 18px;
+  }
+
+  .targetWord {
+    font-size: clamp(3.2rem, 17vw, 5.3rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recording,
+  .rewardSymbol {
+    animation: none;
+  }
+
+  .progressValue,
+  .recordButton,
+  .primaryButton,
+  .secondaryButton,
+  .quietButton {
+    transition: none;
+  }
+}

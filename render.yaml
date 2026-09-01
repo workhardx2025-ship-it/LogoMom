@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: logomom
+    runtime: node
+    region: frankfurt
+    plan: free
+    buildCommand: corepack pnpm install --frozen-lockfile && corepack pnpm build
+    startCommand: corepack pnpm start
+    healthCheckPath: /

@@ -1,0 +1,122 @@
+[
+  {
+    "id": "ryba",
+    "word": "рыба",
+    "theme": "животные",
+    "targetPhoneme": "р",
+    "targetPosition": "начало",
+    "rewardSymbol": "🐟",
+    "prompt": "Скажи протяжно: р-р-рыба",
+    "rules": { "mode": "target_only", "minimumTargetScore": 0.78 }
+  },
+  {
+    "id": "roza",
+    "word": "роза",
+    "theme": "растения",
+    "targetPhoneme": "р",
+    "targetPosition": "начало",
+    "rewardSymbol": "🌹",
+    "prompt": "Скажи спокойно: роза",
+    "rules": { "mode": "target_only", "minimumTargetScore": 0.78 }
+  },
+  {
+    "id": "raketa",
+    "word": "ракета",
+    "theme": "транспорт",
+    "targetPhoneme": "р",
+    "targetPosition": "начало",
+    "rewardSymbol": "🚀",
+    "prompt": "Скажи чётко: ракета",
+    "rules": { "mode": "target_only", "minimumTargetScore": 0.78 }
+  },
+  {
+    "id": "robot",
+    "word": "робот",
+    "theme": "игрушки",
+    "targetPhoneme": "р",
+    "targetPosition": "начало",
+    "rewardSymbol": "🤖",
+    "prompt": "Скажи без спешки: робот",
+    "rules": { "mode": "target_only", "minimumTargetScore": 0.78 }
+  },
+  {
+    "id": "raduga",
+    "word": "радуга",
+    "theme": "природа",
+    "targetPhoneme": "р",
+    "targetPosition": "начало",
+    "rewardSymbol": "🌈",
+    "prompt": "Скажи красиво: радуга",
+    "rules": { "mode": "target_only", "minimumTargetScore": 0.78 }
+  },
+  {
+    "id": "grusha",
+    "word": "груша",
+    "theme": "еда",
+    "targetPhoneme": "р",
+    "targetPosition": "середина",
+    "rewardSymbol": "🍐",
+    "prompt": "Скажи слитно: груша",
+    "rules": { "mode": "target_only", "minimumTargetScore": 0.78 }
+  },
+  {
+    "id": "tigr",
+    "word": "тигр",
+    "theme": "животные",
+    "targetPhoneme": "р",
+    "targetPosition": "конец",
+    "rewardSymbol": "🐯",
+    "prompt": "Скажи чётко звук в конце: тигр",
+    "rules": { "mode": "target_only", "minimumTargetScore": 0.78 }
+  },
+  {
+    "id": "baraban",
+    "word": "барабан",
+    "theme": "музыка",
+    "targetPhoneme": "р",
+    "targetPosition": "середина",
+    "rewardSymbol": "🥁",
+    "prompt": "Скажи по слогам, а потом целиком: барабан",
+    "rules": { "mode": "target_only", "minimumTargetScore": 0.78 }
+  },
+  {
+    "id": "korova",
+    "word": "корова",
+    "theme": "животные",
+    "targetPhoneme": "р",
+    "targetPosition": "середина",
+    "rewardSymbol": "🐄",
+    "prompt": "Скажи медленно: корова",
+    "rules": { "mode": "target_only", "minimumTargetScore": 0.78 }
+  },
+  {
+    "id": "parovoz",
+    "word": "паровоз",
+    "theme": "транспорт",
+    "targetPhoneme": "р",
+    "targetPosition": "середина",
+    "rewardSymbol": "🚂",
+    "prompt": "Скажи слитно: паровоз",
+    "rules": { "mode": "target_only", "minimumTargetScore": 0.78 }
+  },
+  {
+    "id": "topor",
+    "word": "топор",
+    "theme": "предметы",
+    "targetPhoneme": "р",
+    "targetPosition": "конец",
+    "rewardSymbol": "🪓",
+    "prompt": "Скажи звук в конце: топор",
+    "rules": { "mode": "target_only", "minimumTargetScore": 0.78 }
+  },
+  {
+    "id": "muravey",
+    "word": "муравей",
+    "theme": "животные",
+    "targetPhoneme": "р",
+    "targetPosition": "середина",
+    "rewardSymbol": "🐜",
+    "prompt": "Скажи без спешки: муравей",
+    "rules": { "mode": "target_only", "minimumTargetScore": 0.78 }
+  }
+]
