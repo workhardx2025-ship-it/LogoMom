@@ -2,11 +2,13 @@ import { prepareWaveform, SAMPLE_RATE } from "./waveform";
 
 type WorkerReply =
   | { type: "status"; message: string }
+  | { type: "ready" }
   | { type: "result"; tokens: string[] }
   | { type: "error"; message: string };
 
 let worker: Worker | null = null;
 let busy = false;
+let warming: Promise<string[]> | null = null;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
 function releaseWorker() {
@@ -34,8 +36,8 @@ async function decodeRecording(audio: Blob) {
   return prepareWaveform(channels);
 }
 
-export async function transcribeRecording(
-  audio: Blob,
+async function runWorker(
+  audio: Blob | null,
   onStatus: (message: string) => void,
   signal: AbortSignal,
 ): Promise<string[]> {
@@ -81,22 +83,41 @@ export async function transcribeRecording(
 
     signal.addEventListener("abort", cancel, { once: true });
     const run = async () => {
-      status("Подготавливаем аудиозапись…");
-      const pcm = await decodeRecording(audio);
+      status(audio ? "Подготавливаем аудиозапись…" : "Подготавливаем модель…");
+      const pcm = audio ? await decodeRecording(audio) : null;
       if (finished) return;
-      if (!pcm) return succeed([]);
+      if (audio && !pcm) return succeed([]);
       if (typeof Worker === "undefined" || typeof WebAssembly === "undefined") {
         throw new Error("Для локального распознавания нужен браузер с поддержкой WebAssembly и Web Worker.");
       }
       worker ??= new Worker("/phoneme-pilot/worker.mjs", { type: "module" });
       worker.onmessage = ({ data }: MessageEvent<WorkerReply>) => {
         if (data.type === "status") status(data.message);
+        else if (data.type === "ready") succeed([]);
         else if (data.type === "result") succeed(data.tokens);
         else fail(new Error(data.message));
       };
       worker.onerror = worker.onmessageerror = () => fail(new Error("Не удалось запустить локальное распознавание. Попробуйте ещё раз."));
-      worker.postMessage(pcm, [pcm.buffer]);
+      worker.postMessage(pcm, pcm ? [pcm.buffer] : []);
     };
     void run().catch(fail);
   });
+}
+
+export async function prepareModel(onStatus: (message: string) => void, signal: AbortSignal) {
+  const task = runWorker(null, onStatus, signal);
+  warming = task;
+  try {
+    await task;
+  } finally {
+    if (warming === task) warming = null;
+  }
+}
+
+export async function transcribeRecording(audio: Blob, onStatus: (message: string) => void, signal: AbortSignal) {
+  if (warming) {
+    onStatus("Ожидаем готовности модели…");
+    await warming;
+  }
+  return runWorker(audio, onStatus, signal);
 }

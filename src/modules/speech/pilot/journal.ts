@@ -17,12 +17,14 @@ export type JournalEntry = {
   word: string;
   position: WordExercise["targetPosition"];
   recordedAt: string;
-  rating: PilotRating;
+  rating: PilotRating | null;
+  /** Older entries have a rating recorded before the result and omit this field. */
+  ratingTiming?: "before_result" | "after_result";
   tokens: string[] | null;
 };
 
 export function comparisonStatus(entry: JournalEntry): "agree" | "disagree" | "inconclusive" {
-  if (entry.rating === "unsure" || entry.tokens === null) return "inconclusive";
+  if (entry.rating === null || entry.rating === "unsure" || entry.tokens === null) return "inconclusive";
   const { kind } = observePilotPosition(entry.tokens, entry.position);
   if (kind === "empty" || kind === "too-short") return "inconclusive";
   return (entry.rating === "clear") === (kind === "present") ? "agree" : "disagree";
@@ -60,25 +62,50 @@ export async function readJournalEntry(key: CryptoKey, studentId: string, attemp
   return stored === null ? null : decryptEntry(key, name, stored);
 }
 
-export async function saveJournalEntry(key: CryptoKey, entry: JournalEntry): Promise<void> {
+async function mergeJournalEntry(key: CryptoKey, name: string, entry: JournalEntry): Promise<void> {
+  const storage = window.localStorage;
+  const previous = storage.getItem(name);
+  const saved = previous === null ? null : await decryptEntry(key, name, previous);
+  if (saved?.rating != null && entry.rating !== null && saved.rating !== entry.rating) {
+    throw new Error("Для этой попытки уже сохранена другая оценка.");
+  }
+
+  const rating = saved?.rating ?? entry.rating;
+  const ratingTiming = saved?.rating != null ? saved.ratingTiming : entry.ratingTiming;
+  const tokens = saved?.tokens ?? entry.tokens;
+  if (saved && saved.rating === rating && saved.tokens === tokens) return;
+
   // Only these fields belong on disk. A recorder may also have an audio Blob in memory.
-  const { id, studentId, lessonId, wordId, word, position, recordedAt, rating, tokens } = entry;
-  const payload = JSON.stringify({ id, studentId, lessonId, wordId, word, position, recordedAt, rating, tokens });
-  const name = await entryName(studentId, id);
+  const { id, studentId, lessonId, wordId, word, position, recordedAt } = saved ?? entry;
+  const payload = JSON.stringify({
+    id, studentId, lessonId, wordId, word, position, recordedAt, tokens, rating,
+    ratingTiming: rating === null ? undefined : ratingTiming,
+  });
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const encrypted = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv, additionalData: encoder.encode(name) },
     key, encoder.encode(payload),
   );
-  const storage = window.localStorage;
-  const previous = storage.getItem(name);
-  if (previous !== null) {
-    const saved = await decryptEntry(key, name, previous);
-    if (saved.rating !== rating) throw new Error("Для этой попытки уже сохранена другая оценка.");
-    // A repeated initial save can finish after transcription. Keep the completed record.
-    if (tokens === null) return;
-  }
   storage.setItem(name, toBase64(iv) + "." + toBase64(new Uint8Array(encrypted)));
+}
+
+const pendingWrites = new Map<string, Promise<void>>();
+
+export async function saveJournalEntry(key: CryptoKey, entry: JournalEntry): Promise<void> {
+  const name = await entryName(entry.studentId, entry.id);
+  const write = () => mergeJournalEntry(key, name, entry);
+  const locks = window.navigator?.locks;
+  if (locks) return locks.request(name, write);
+
+  // Browsers without Web Locks can still serialize updates within this tab.
+  const previous = pendingWrites.get(name) ?? Promise.resolve();
+  const pending = previous.then(write, write);
+  pendingWrites.set(name, pending);
+  try {
+    await pending;
+  } finally {
+    if (pendingWrites.get(name) === pending) pendingWrites.delete(name);
+  }
 }
 
 export async function readStudentJournal(key: CryptoKey, studentId: string): Promise<JournalEntry[]> {

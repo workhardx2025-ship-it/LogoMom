@@ -33,6 +33,22 @@ it("returns an empty result without starting a worker for silence", async () => 
   expect(TestWorker.instances).toHaveLength(0);
 });
 
+it("uses the preloaded session when speech finishes during model preparation", async () => {
+  const transcribe = await setup();
+  const { prepareModel } = await import("./engine");
+  const signal = new AbortController().signal;
+  const ready = prepareModel(vi.fn(), signal);
+  const done = transcribe(new Blob(["sample"]), vi.fn(), signal);
+  const worker = TestWorker.instances[0];
+  expect(worker.postMessage).toHaveBeenCalledTimes(1);
+  worker.onmessage?.({ data: { type: "ready" } });
+  await ready;
+  await vi.waitFor(() => expect(worker.postMessage).toHaveBeenCalledTimes(2));
+  worker.onmessage?.({ data: { type: "result", tokens: ["r"] } });
+  await expect(done).resolves.toEqual(["r"]);
+  expect(TestWorker.instances).toHaveLength(1);
+});
+
 it("stops a running worker when cancelled and can start a fresh attempt", async () => {
   const transcribe = await setup();
   const audio = new Blob(["sample"]);

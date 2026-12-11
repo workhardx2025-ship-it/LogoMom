@@ -48,10 +48,29 @@ describe("private pilot journal", () => {
     expect(values.size).toBe(1);
   });
 
+  it("saves a result on its own and later attaches an adult rating to the same attempt", async () => {
+    const result = { ...first, rating: null, tokens: ["r", "a"] };
+    const rated: JournalEntry = { ...result, rating: "repeat", ratingTiming: "after_result" };
+    await saveJournalEntry(key, result);
+    await expect(readStudentJournal(key, first.studentId)).resolves.toEqual([result]);
+    await saveJournalEntry(key, rated);
+    await saveJournalEntry(key, result);
+    await saveJournalEntry(key, { ...rated, ratingTiming: "before_result", tokens: null });
+    await expect(readStudentJournal(key, first.studentId)).resolves.toEqual([rated]);
+  });
+
+  it("merges concurrent rating and transcription writes, retaining an empty completed result", async () => {
+    const result = { ...first, rating: null, tokens: [] };
+    const rating: JournalEntry = { ...first, ratingTiming: "after_result" };
+    await Promise.all([saveJournalEntry(key, result), saveJournalEntry(key, rating)]);
+    await saveJournalEntry(key, { ...result, tokens: ["r"] });
+    await expect(readStudentJournal(key, first.studentId)).resolves.toEqual([{ ...rating, tokens: [] }]);
+  });
+
   it("uses fresh IVs, saves only journal fields and exposes no observation in storage", async () => {
     const result = { ...first, tokens: ["ɾ", "ɨ", "b", "ə"] };
     const recording = { ...result, audio: new Blob(["voice"]), score: 100 };
-    await saveJournalEntry(key, recording);
+    await saveJournalEntry(key, { ...recording, rating: null });
     const [name, value] = Array.from(values.entries())[0];
     for (const privateText of [first.studentId, first.id, first.word, first.lessonId!, result.tokens.join(","), first.recordedAt]) {
       expect(name + value).not.toContain(privateText);
@@ -82,6 +101,8 @@ it.each<[
   ["repeat", ["t", "o", "ɾ"], "конец", "disagree"],
   ["clear", ["k", "ɾ", "o"], "середина", "agree"],
   ["clear", ["r", "o", "ɾ"], "середина", "disagree"],
+  [null, ["r"], "начало", "inconclusive"],
+  [null, ["t"], "начало", "inconclusive"],
   ["unsure", ["r"], "начало", "inconclusive"],
   ["clear", null, "начало", "inconclusive"],
   ["repeat", [], "конец", "inconclusive"],

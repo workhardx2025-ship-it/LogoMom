@@ -101,6 +101,10 @@ async function loadSession() {
 self.onmessage = async ({ data: pcm }) => {
   try {
     if (!session) await loadSession();
+    if (pcm === null) {
+      self.postMessage({ type: "ready" });
+      return;
+    }
     status("Распознаём последовательность фонем…");
     const shape = [1, pcm.length];
     // The pinned graph exposes a single float32 input for the unpadded recording.

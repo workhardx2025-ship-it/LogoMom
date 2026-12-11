@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { EvaluationMode, WordExercise } from "@/src/modules/content/types";
+import { watchForEndOfWord } from "@/src/modules/exercise/end-of-word";
 import {
   appendSessionAttempt,
   type SessionAttempt,
@@ -16,6 +17,7 @@ import { isPilotWord } from "@/src/modules/speech/pilot/words";
 import { prototypeSpeechAnalyzer } from "@/src/modules/speech/server/mock-speech-analyzer";
 
 import { AdultPilotGate } from "./AdultPilotGate";
+import { ModelReadiness } from "./ModelReadiness";
 import { PilotComparison } from "./PilotComparison";
 import styles from "./ExercisePlayer.module.css";
 
@@ -101,6 +103,7 @@ export function ExercisePlayer({
   const [error, setError] = useState<string | null>(null);
   const [latestAnalysis, setLatestAnalysis] = useState<SpeechAnalysis | null>(null);
   const [pilotRecording, setPilotRecording] = useState<PilotRecording | null>(null);
+  const [adultOpen, setAdultOpen] = useState(false);
   const [stats, setStats] = useState<SessionStats>({
     acceptedWords: 0,
     skippedWords: 0,
@@ -109,6 +112,7 @@ export function ExercisePlayer({
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const microphoneRequest = useRef<symbol | null>(null);
+  const stopMeterRef = useRef<(() => void) | null>(null);
   const recordingStartedAtRef = useRef(0);
   const pendingJournalWriteRef = useRef(Promise.resolve());
   const recordingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -145,6 +149,7 @@ export function ExercisePlayer({
   useEffect(() => {
     return () => {
       microphoneRequest.current = null;
+      stopMeterRef.current?.();
       if (recordingTimeoutRef.current) clearTimeout(recordingTimeoutRef.current);
       if (recorderRef.current) recorderRef.current.onstop = null;
       if (recorderRef.current?.state === "recording") recorderRef.current.stop();
@@ -238,7 +243,7 @@ export function ExercisePlayer({
   }
 
   async function startRecording() {
-    if (microphoneRequest.current || busy) return;
+    if (microphoneRequest.current || busy || (speechPilot && !adultOpen)) return;
     setError(null);
     setLatestAnalysis(null);
     setPilotRecording(null);
@@ -275,6 +280,8 @@ export function ExercisePlayer({
         if (event.data.size > 0) chunks.push(event.data);
       };
       recorder.onstop = () => {
+        stopMeterRef.current?.();
+        stopMeterRef.current = null;
         if (recordingTimeoutRef.current) clearTimeout(recordingTimeoutRef.current);
         recordingTimeoutRef.current = null;
         const durationMs = Math.max(0, Date.now() - recordingStartedAtRef.current);
@@ -287,6 +294,8 @@ export function ExercisePlayer({
         void submitAudio(audio, durationMs);
       };
       recorder.onerror = () => {
+        stopMeterRef.current?.();
+        stopMeterRef.current = null;
         recorder.onstop = null;
         if (recordingTimeoutRef.current) clearTimeout(recordingTimeoutRef.current);
         recordingTimeoutRef.current = null;
@@ -299,6 +308,11 @@ export function ExercisePlayer({
 
       recordingStartedAtRef.current = Date.now();
       recorder.start(250);
+      if (isPilotWord(currentWord.id)) {
+        stopMeterRef.current = watchForEndOfWord(stream, () => {
+          if (recorder.state === "recording") recorder.stop();
+        });
+      }
       setPhase("recording");
       recordingTimeoutRef.current = setTimeout(() => {
         if (recorder.state === "recording") recorder.stop();
@@ -394,6 +408,7 @@ export function ExercisePlayer({
 
   function restart() {
     completionReportedRef.current = false;
+    setAdultOpen(false);
     setPilotRecording(null);
     setCurrentIndex(0);
     setPhase("ready");
@@ -445,6 +460,28 @@ export function ExercisePlayer({
         <div className={styles.progressValue} style={{ width: `${progress}%` }} />
       </div>
 
+      {!completed && words.some((word) => isPilotWord(word.id)) && (
+        <AdultPilotGate
+          allowSetup={!pilotRecording}
+          openLabel="Включить показ для взрослого"
+          onOpenChange={setAdultOpen}
+        >
+          <ModelReadiness recordingPresent={!!pilotRecording} />
+          {pilotRecording && pilotRecording.wordId === currentWord.id ? (
+            <PilotComparison
+              key={pilotRecording.id}
+              audio={pilotRecording.audio}
+              recordingId={pilotRecording.id}
+              recordedAt={pilotRecording.recordedAt}
+              pendingWriteRef={pendingJournalWriteRef}
+              studentId={studentId}
+              lessonId={lessonId}
+              word={currentWord}
+            />
+          ) : !isPilotWord(currentWord.id) && <p>Распознавание доступно для слов «рыба», «корова» и «топор».</p>}
+        </AdultPilotGate>
+      )}
+
       <div className={styles.card} aria-live="polite">
         {completed ? (
           <div className={styles.completion}>
@@ -478,7 +515,7 @@ export function ExercisePlayer({
                     type="button"
                     aria-label={phase === "recording" ? "Остановить запись" : "Начать запись"}
                     onClick={phase === "recording" ? stopRecording : startRecording}
-                    disabled={phase === "analyzing" || phase === "requesting"}
+                    disabled={phase === "analyzing" || phase === "requesting" || (speechPilot && !adultOpen && phase !== "recording")}
                   >
                     <span aria-hidden="true">{phase === "recording" ? "■" : "●"}</span>
                   </button>
@@ -486,10 +523,10 @@ export function ExercisePlayer({
                     {phase === "requesting"
                       ? "Ожидаем доступ к микрофону…"
                       : phase === "recording"
-                        ? "Говори и нажми, когда закончишь"
+                        ? isPilotWord(currentWord.id) ? "Скажи слово и сделай паузу" : "Говори и нажми, когда закончишь"
                         : phase === "analyzing"
                           ? "Проверяем качество записи…"
-                          : "Нажми и скажи слово"}
+                          : speechPilot && !adultOpen ? "Сначала включите показ для взрослого" : "Нажми и скажи слово"}
                   </span>
                 </>
               )}
@@ -519,7 +556,7 @@ export function ExercisePlayer({
                 <>
                   <span className={styles.stateMark} aria-hidden="true">?</span>
                   <h3>Нужно решение взрослого</h3>
-                  <p>Взрослый может принять произношение или предложить ещё одну попытку.</p>
+                  <p>Подтвердите попытку, чтобы открыть картинку, или повторите слово.</p>
                   <div className={styles.resultActions}>
                     <button className={styles.primaryButton} type="button" onClick={acceptByAdult}>
                       Подтвердить
@@ -561,7 +598,7 @@ export function ExercisePlayer({
 
       {!completed && (
         <>
-          <div className={styles.prototypeNotice}>
+          {!speechPilot && <div className={styles.prototypeNotice}>
             <span className={styles.noticeMark} aria-hidden="true">i</span>
             <div>
               <strong>Как проверяется запись</strong>
@@ -569,25 +606,7 @@ export function ExercisePlayer({
                 Игра проверяет длительность и объём аудио. Решение о произношении принимает взрослый.
               </p>
             </div>
-          </div>
-
-          {isPilotWord(currentWord.id) && (phase === "ready" || pilotRecording?.wordId === currentWord.id) && (
-            <AdultPilotGate key={pilotRecording?.id ?? `setup-${currentIndex}`} allowSetup={!pilotRecording}>
-              {pilotRecording ? (
-                <PilotComparison
-                  audio={pilotRecording.audio}
-                  recordingId={pilotRecording.id}
-                  recordedAt={pilotRecording.recordedAt}
-                  pendingWriteRef={pendingJournalWriteRef}
-                  studentId={studentId}
-                  lessonId={lessonId}
-                  word={currentWord}
-                />
-              ) : (
-                <p>После записи слова здесь можно будет прослушать попытку и сравнить свою оценку с моделью.</p>
-              )}
-            </AdultPilotGate>
-          )}
+          </div>}
 
           {!speechPilot && phase !== "accepted" && (
             <details className={styles.prototypeControls}>

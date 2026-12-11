@@ -21,8 +21,8 @@ export function PilotSession({ words }: { words: WordExercise[] }) {
     return (
       <>
         <p className={styles.pilotIntro}>
-          Перед первой записью задайте код в панели взрослого под карточкой слова.
-          После записи откройте её снова, чтобы сохранить оценку и увидеть, что услышала модель.
+          Включите показ для взрослого своим кодом. Нажмите на микрофон, произнесите слово и сделайте паузу.
+          Результат появится автоматически. При первом распознавании браузер загрузит модель (около 250 МБ).
         </p>
         <ExercisePlayer words={words} lessonTitle={title} studentId={participant.id} childName={participant.name} speechPilot />
       </>

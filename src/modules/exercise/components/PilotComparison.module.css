@@ -7,7 +7,8 @@
   line-height: 1.5;
 }
 
-.comparison p {
+.comparison p,
+.comparison h3 {
   margin: 0;
 }
 
@@ -15,22 +16,65 @@
   width: min(100%, 460px);
 }
 
+.output {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px 18px;
+  border: 1px solid #c2dbd1;
+  border-radius: 12px;
+  background: #eef7f4;
+  scroll-margin-block: 18px;
+}
+
+.output h3 {
+  color: #234e40;
+  font-size: 1.2rem;
+}
+
+.label,
+.note {
+  color: var(--muted, #52665e);
+  font-size: 0.88rem;
+}
+
+.sounds,
+.tokens {
+  overflow-wrap: anywhere;
+  font-size: 1.35rem;
+}
+
+.sounds {
+  font-weight: 700;
+}
+
+.tokens mark {
+  border-radius: 3px;
+  background: #f7df92;
+  color: inherit;
+}
+
 .choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
 .choices legend {
-  margin-bottom: 6px;
+  margin-bottom: 8px;
   padding: 0;
   font-weight: 750;
 }
 
-.choices label {
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.options label {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -41,61 +85,23 @@
   cursor: pointer;
 }
 
-.choices input {
+.options input {
   margin: 0;
   accent-color: #315d50;
 }
 
-.pair {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-  gap: 12px;
-}
-
-.output {
-  display: grid;
-  align-content: start;
-  min-width: 0;
-  gap: 8px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: #eef7f4;
-}
-
-.tokens {
-  overflow-wrap: anywhere;
-  font-size: 1.35rem;
-}
-
-.tokens mark {
-  border-radius: 3px;
-  background: #f7df92;
-  color: inherit;
-}
-
-.downloadNote {
-  color: var(--muted, #66747a);
-  font-size: 0.86rem;
-}
-
-.run {
+.comparison button {
+  justify-self: start;
   min-height: 44px;
-  margin-top: 10px;
-  padding: 8px 16px;
-  border: 0;
-  border-radius: 12px;
-  background: #315d50;
-  color: white;
-  font-weight: 750;
 }
 
-.run:disabled {
+.comparison button:disabled {
   opacity: 0.55;
   cursor: default;
 }
 
-.run:focus-visible,
-.choices input:focus-visible {
+.comparison button:focus-visible,
+.options input:focus-visible {
   outline: 3px solid #53859b;
   outline-offset: 3px;
 }

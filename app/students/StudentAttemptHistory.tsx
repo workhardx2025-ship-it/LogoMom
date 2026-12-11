@@ -30,8 +30,6 @@ function Attempt({ entry }: { entry: JournalEntry }) {
         <time dateTime={entry.recordedAt}>{dateTime.format(new Date(entry.recordedAt))}</time>
       </div>
       <dl className={styles.attemptDetails}>
-        <dt>Оценка взрослого до запуска модели</dt>
-        <dd>{pilotRatingLabels[entry.rating]}</dd>
         <dt>Позиция звука «р»</dt>
         <dd>{entry.position} слова</dd>
         {approximate && (
@@ -46,6 +44,10 @@ function Attempt({ entry }: { entry: JournalEntry }) {
           : tokens.length ? <span lang="und-fonipa">{tokens.join(" ")}</span> : "Пустая последовательность."}</dd>
         <dt>Результат модели</dt>
         <dd>{tokens === null ? "Результата пока нет." : describePilotPosition(tokens, entry.position)}</dd>
+        <dt>Оценка взрослого{entry.rating !== null && (
+          entry.ratingTiming === "after_result" ? " после результата модели" : " до результата модели"
+        )}</dt>
+        <dd>{entry.rating === null ? "Оценка не добавлена." : pilotRatingLabels[entry.rating]}</dd>
         <dt>Сравнение с оценкой взрослого</dt>
         <dd><span className={styles.comparisonStatus} data-status={status}>{statusLabels[status]}</span></dd>
       </dl>

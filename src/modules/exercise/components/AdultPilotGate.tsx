@@ -31,8 +31,9 @@ async function deriveCredentials(pin: string, salt: string) {
 
 export function AdultPilotGate({
   children, allowSetup = true, openLabel = "Открыть панель взрослого", promptOnMount = false,
+  onOpenChange,
   setupMessage = "Сначала нажмите «Повторить» и задайте код до новой записи.",
-}: { children: ReactNode; allowSetup?: boolean; openLabel?: string; setupMessage?: string; promptOnMount?: boolean }) {
+}: { children: ReactNode; allowSetup?: boolean; openLabel?: string; setupMessage?: string; promptOnMount?: boolean; onOpenChange?: (open: boolean) => void }) {
   const [unlockedKey, setUnlockedKey] = useState<CryptoKey | null>(null);
   const [view, setView] = useState<"closed" | "enroll" | "unlock" | "open" | "unavailable">("closed");
   const [pin, setPin] = useState("");
@@ -41,7 +42,7 @@ export function AdultPilotGate({
   const [error, setError] = useState("");
   const sequence = useRef(0);
 
-  function close() {
+  const close = useCallback(() => {
     sequence.current++;
     setUnlockedKey(null);
     setView("closed");
@@ -49,7 +50,8 @@ export function AdultPilotGate({
     setRepeat("");
     setError("");
     setBusy(false);
-  }
+    onOpenChange?.(false);
+  }, [onOpenChange]);
 
   useEffect(() => {
     const activeSequence = sequence;
@@ -68,7 +70,7 @@ export function AdultPilotGate({
       window.removeEventListener("pagehide", close);
       window.removeEventListener("storage", onStorage);
     };
-  }, []);
+  }, [close]);
 
   const begin = useCallback(() => {
     try {
@@ -121,6 +123,7 @@ export function AdultPilotGate({
       setRepeat("");
       setUnlockedKey(journalKey);
       setView("open");
+      onOpenChange?.(true);
     } catch {
       if (request === sequence.current) setError("Не удалось открыть панель. Проверьте доступ к памяти браузера.");
     } finally {
