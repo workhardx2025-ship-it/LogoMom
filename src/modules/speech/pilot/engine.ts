@@ -1,14 +1,18 @@
 import { prepareWaveform, SAMPLE_RATE } from "./waveform";
 
+export type PilotRuntime = { backend: "webgpu" | "wasm"; threads: number; setupMs: number };
+export type PilotRunMetrics = PilotRuntime & { inferenceMs: number };
+type WorkerOutput = { tokens: string[]; metrics?: PilotRuntime | PilotRunMetrics };
+
 type WorkerReply =
   | { type: "status"; message: string }
-  | { type: "ready" }
-  | { type: "result"; tokens: string[] }
+  | { type: "ready"; metrics?: PilotRuntime }
+  | { type: "result"; tokens: string[]; metrics?: PilotRunMetrics }
   | { type: "error"; message: string };
 
 let worker: Worker | null = null;
 let busy = false;
-let warming: Promise<string[]> | null = null;
+let warming: Promise<WorkerOutput> | null = null;
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
 function releaseWorker() {
@@ -40,13 +44,13 @@ async function runWorker(
   audio: Blob | null,
   onStatus: (message: string) => void,
   signal: AbortSignal,
-): Promise<string[]> {
+): Promise<WorkerOutput> {
   if (signal.aborted) throw new DOMException("Проверка отменена.", "AbortError");
   if (busy) throw new Error("Дождитесь окончания предыдущей проверки.");
   busy = true;
   clearTimeout(idleTimer);
 
-  return new Promise<string[]>((resolve, reject) => {
+  return new Promise<WorkerOutput>((resolve, reject) => {
     let finished = false;
     let watchdog: ReturnType<typeof setTimeout>;
     function finish() {
@@ -66,11 +70,11 @@ async function runWorker(
       releaseWorker();
       reject(error);
     }
-    function succeed(tokens: string[]) {
+    function succeed(tokens: string[], metrics?: PilotRuntime | PilotRunMetrics) {
       finish();
       // Reuse the loaded session for subsequent words, then give its memory back.
       if (worker) idleTimer = setTimeout(releaseWorker, 120_000);
-      resolve(tokens);
+      resolve({ tokens, metrics });
     }
     function cancel() {
       fail(new DOMException("Проверка отменена.", "AbortError"));
@@ -93,8 +97,8 @@ async function runWorker(
       worker ??= new Worker("/phoneme-pilot/worker.mjs", { type: "module" });
       worker.onmessage = ({ data }: MessageEvent<WorkerReply>) => {
         if (data.type === "status") status(data.message);
-        else if (data.type === "ready") succeed([]);
-        else if (data.type === "result") succeed(data.tokens);
+        else if (data.type === "ready") succeed([], data.metrics);
+        else if (data.type === "result") succeed(data.tokens, data.metrics);
         else fail(new Error(data.message));
       };
       worker.onerror = worker.onmessageerror = () => fail(new Error("Не удалось запустить локальное распознавание. Попробуйте ещё раз."));
@@ -108,18 +112,21 @@ export async function prepareModel(onStatus: (message: string) => void, signal: 
   const task = runWorker(null, onStatus, signal);
   warming = task;
   try {
-    await task;
+    return (await task).metrics;
   } finally {
     if (warming === task) warming = null;
   }
 }
 
-export async function transcribeRecording(audio: Blob, onStatus: (message: string) => void, signal: AbortSignal) {
+export async function transcribeRecording(
+  audio: Blob, onStatus: (message: string) => void, signal: AbortSignal,
+): Promise<{ tokens: string[]; metrics?: PilotRunMetrics }> {
   if (warming) {
     onStatus("Ожидаем готовности модели…");
     // Closing the adult panel may cancel its preload while this recording is waiting.
     // An active recording can initialize its own session after a failed preload.
     await warming.catch(() => {});
   }
-  return runWorker(audio, onStatus, signal);
+  const { tokens, metrics } = await runWorker(audio, onStatus, signal);
+  return { tokens, metrics: metrics && "inferenceMs" in metrics ? metrics : undefined };
 }

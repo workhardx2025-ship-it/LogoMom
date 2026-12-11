@@ -29,7 +29,7 @@ afterEach(() => {
 
 it("returns an empty result without starting a worker for silence", async () => {
   const transcribe = await setup(new Float32Array(800));
-  await expect(transcribe(new Blob(["silent"]), vi.fn(), new AbortController().signal)).resolves.toEqual([]);
+  await expect(transcribe(new Blob(["silent"]), vi.fn(), new AbortController().signal)).resolves.toEqual({ tokens: [] });
   expect(TestWorker.instances).toHaveLength(0);
 });
 
@@ -41,11 +41,13 @@ it("uses the preloaded session when speech finishes during model preparation", a
   const done = transcribe(new Blob(["sample"]), vi.fn(), signal);
   const worker = TestWorker.instances[0];
   expect(worker.postMessage).toHaveBeenCalledTimes(1);
-  worker.onmessage?.({ data: { type: "ready" } });
-  await ready;
+  const gpu = { backend: "webgpu", threads: 1, setupMs: 200 };
+  worker.onmessage?.({ data: { type: "ready", metrics: gpu } });
+  await expect(ready).resolves.toEqual(gpu);
   await vi.waitFor(() => expect(worker.postMessage).toHaveBeenCalledTimes(2));
-  worker.onmessage?.({ data: { type: "result", tokens: ["r"] } });
-  await expect(done).resolves.toEqual(["r"]);
+  const actual = { backend: "wasm", threads: 4, setupMs: 325, inferenceMs: 180 };
+  worker.onmessage?.({ data: { type: "result", tokens: ["r"], metrics: actual } });
+  await expect(done).resolves.toEqual({ tokens: ["r"], metrics: actual });
   expect(TestWorker.instances).toHaveLength(1);
 });
 
@@ -62,7 +64,7 @@ it("stops a running worker when cancelled and can start a fresh attempt", async 
   const second = transcribe(audio, vi.fn(), new AbortController().signal);
   await vi.waitFor(() => expect(TestWorker.instances).toHaveLength(2));
   TestWorker.instances[1].onmessage?.({ data: { type: "result", tokens: ["r"] } });
-  await expect(second).resolves.toEqual(["r"]);
+  await expect(second).resolves.toEqual({ tokens: ["r"] });
 });
 
 it("continues a recording when the adult closes the panel during preload", async () => {
@@ -76,7 +78,7 @@ it("continues a recording when the adult closes the panel during preload", async
   await cancelled;
   await vi.waitFor(() => expect(TestWorker.instances).toHaveLength(2));
   TestWorker.instances[1].onmessage?.({ data: { type: "result", tokens: ["r"] } });
-  await expect(result).resolves.toEqual(["r"]);
+  await expect(result).resolves.toEqual({ tokens: ["r"] });
 });
 
 it("resets the timeout on download progress and terminates an unresponsive worker", async () => {

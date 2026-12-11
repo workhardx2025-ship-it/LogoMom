@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { runtimeLabel } from "@/src/modules/speech/pilot/runtime-labels";
 
 /** Keep preparation alive for the lesson when the adult hides the private view. */
 export function useModelReadiness(prepareOnUnlock: boolean) {
@@ -13,8 +14,8 @@ export function useModelReadiness(prepareOnUnlock: boolean) {
       try {
         const { prepareModel } = await import("@/src/modules/speech/pilot/engine");
         if (controller.signal.aborted) return;
-        await prepareModel(update, controller.signal);
-        update("Модель готова. Нажмите на микрофон и произнесите слово.");
+        const runtime = await prepareModel(update, controller.signal);
+        update(runtime ? `Модель готова. ${runtimeLabel(runtime)}.` : "Модель готова.");
       } catch {
         update("Предзагрузка не удалась. При обработке записи загрузка повторится.");
       }

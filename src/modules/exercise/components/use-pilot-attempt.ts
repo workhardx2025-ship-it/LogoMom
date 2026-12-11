@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { WordExercise } from "@/src/modules/content/types";
+import type { PilotRunMetrics } from "@/src/modules/speech/pilot/engine";
 import { writeLiveJournalEntry, type JournalEntry, type PilotRating } from "@/src/modules/speech/pilot/journal";
 
 export type PilotAttempt = {
@@ -8,6 +9,7 @@ export type PilotAttempt = {
   audio: Blob;
   durationMs: number;
   transcription: "working" | "ready" | "error";
+  metrics?: PilotRunMetrics;
   message: string;
   storage: "unsaved" | "saving" | "saved" | "error";
 };
@@ -91,12 +93,12 @@ export function usePilotAttempt(studentId: string, lessonId?: string) {
     try {
       const { transcribeRecording } = await import("@/src/modules/speech/pilot/engine");
       if (run.signal.aborted) return;
-      const tokens = await transcribeRecording(snapshot.audio, (message) => {
+      const { tokens, metrics } = await transcribeRecording(snapshot.audio, (message) => {
         if (!run.signal.aborted && current.current) show({ ...current.current, message });
       }, run.signal);
       if (run.signal.aborted || !current.current) return;
       const next: PilotAttempt = {
-        ...current.current, entry: { ...current.current.entry, tokens }, transcription: "ready", message: "",
+        ...current.current, entry: { ...current.current.entry, tokens }, metrics, transcription: "ready", message: "",
       };
       show(next);
       persist(next);

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { WordExercise } from "@/src/modules/content/types";
+import { runtimeLabel, secondsLabel } from "@/src/modules/speech/pilot/runtime-labels";
 import { approximateSounds } from "@/src/modules/speech/pilot/approximate-sounds";
 import { pilotRatingLabels, type PilotRating } from "@/src/modules/speech/pilot/journal";
 import { describePilotPosition, isPilotRToken } from "./pilot-observation";
@@ -86,6 +87,11 @@ export function PilotComparison({ attempt, showOutput, onRate, onRetrySave, onRe
             </div>
             <p>{describePilotPosition(tokens, entry.position)}</p>
           </>
+        )}
+        {attempt.metrics && (
+          <p className={styles.note}>
+            {runtimeLabel(attempt.metrics)} · Обработка моделью {secondsLabel(attempt.metrics.inferenceMs)}
+          </p>
         )}
       </div>
 

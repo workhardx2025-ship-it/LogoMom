@@ -1,5 +1,5 @@
-import * as ort from "./runtime/ort.wasm.min.mjs";
 import { decodePhonemes } from "./ctc.mjs";
+import { loadRuntime } from "./runtime-loader.mjs";
 
 // ONNX export and accompanying vocab.json from qnighy, base weights from Meta (Apache-2.0).
 const revision = "d2987af7ae07d53eafee15dc7190479062faa1e8";
@@ -7,12 +7,11 @@ const modelURL = `https://huggingface.co/qnighy/wav2vec2-xlsr-53-espeak-cv-ft-ON
 const modelSize = 241430967;
 const modelDigest = "d6268189f919b7eeecff55512d433fc704c12247537318d906a07698ff77cf70";
 
-ort.env.wasm.numThreads = 1;
-ort.env.wasm.proxy = false;
-ort.env.wasm.wasmPaths = new URL("./runtime/", import.meta.url).href;
-ort.env.logLevel = "error";
-let session;
+let candidates;
+let active;
 let vocabulary;
+let weights;
+let setupMs = 0;
 
 function status(message) {
   self.postMessage({ type: "status", message });
@@ -83,33 +82,123 @@ async function loadModelBytes() {
   return bytes;
 }
 
-async function loadSession() {
+async function loadVocabulary() {
   const vocabResponse = await fetch(new URL("./vocab.json", import.meta.url));
   if (!vocabResponse.ok) throw new Error("Не удалось загрузить словарь фонем. Повторите попытку.");
   const mapping = await vocabResponse.json();
   vocabulary = [];
   for (const [token, id] of Object.entries(mapping)) vocabulary[id] = token;
-  const bytes = await loadModelBytes();
-  status("Запускаем модель на этом устройстве…");
-  try {
-    session = await ort.InferenceSession.create(bytes, { executionProviders: ["wasm"] });
-  } catch {
-    throw new Error("Браузер не смог открыть модель. Попробуйте освободить память или открыть пилот на компьютере.");
+}
+
+function softwareAdapter(info) {
+  const description = [info?.vendor, info?.architecture, info?.description].join(" ");
+  return info?.isFallbackAdapter || /swiftshader|llvmpipe|software|basic render driver/i.test(description);
+}
+
+async function selectCandidates() {
+  const mode = new URL(self.location.href).searchParams.get("mode");
+  const threads = self.crossOriginIsolated && typeof SharedArrayBuffer !== "undefined" && typeof Worker !== "undefined"
+    ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
+  const choices = [];
+  if (mode !== "single" && mode !== "wasm" && navigator.gpu) {
+    try {
+      const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+      if (adapter) {
+        const info = adapter.info ?? await adapter.requestAdapterInfo?.();
+        if (!softwareAdapter(info) && !adapter.isFallbackAdapter) {
+          choices.push({ backend: "webgpu", threads: 1, adapter });
+        }
+      }
+    } catch {
+      // Some browsers expose navigator.gpu while device access is disabled.
+    }
   }
+  if (mode !== "single" && threads > 1) choices.push({ backend: "wasm", threads });
+  choices.push({ backend: "wasm", threads: 1 });
+  return choices;
+}
+
+async function createSession({ backend, threads, adapter }) {
+  const ort = await loadRuntime(backend, threads);
+  if (adapter) ort.env.webgpu.adapter = adapter;
+  // Only request the WebGPU EP here. ORT places unsupported operators on CPU by
+  // default; adding "wasm" as a second EP could silently select CPU for the whole graph.
+  const session = await ort.InferenceSession.create(weights, { executionProviders: [backend] });
+  let device;
+  const health = { failed: false };
+  if (adapter) {
+    try {
+      // The native provider negotiates its own Dawn device features/limits. Check
+      // that actual device as well as the adapter returned by the browser probe.
+      device = await ort.env.webgpu.device;
+      if (!device || softwareAdapter(device.adapterInfo)) throw new Error("Hardware WebGPU unavailable");
+      const markFailed = () => { health.failed = true; };
+      void device.lost.then(markFailed);
+      device.addEventListener("uncapturederror", markFailed);
+    } catch (error) {
+      await session.release().catch(() => {});
+      throw error;
+    }
+  }
+  return { ort, device, health, session, backend, threads: ort.env.wasm.numThreads };
+}
+
+async function prepare() {
+  const start = performance.now();
+  candidates ??= await selectCandidates();
+  if (!vocabulary) await loadVocabulary();
+  weights ??= await loadModelBytes();
+  while (candidates.length) {
+    const choice = candidates.shift();
+    status(choice.backend === "webgpu" ? "Запускаем модель на видеокарте…"
+      : `Запускаем модель на процессоре (потоков: ${choice.threads})…`);
+    try {
+      active = await createSession(choice);
+      setupMs += performance.now() - start;
+      return;
+    } catch {
+      // A reported adapter or thread count alone does not guarantee this graph can run.
+    }
+  }
+  throw new Error("Браузер не смог открыть модель. Попробуйте освободить память или открыть пилот на компьютере.");
+}
+
+function metrics() {
+  return { backend: active.backend, threads: active.threads, setupMs: Math.round(setupMs) };
 }
 
 self.onmessage = async ({ data: pcm }) => {
   try {
-    if (!session) await loadSession();
-    if (pcm === null) {
-      self.postMessage({ type: "ready" });
+    if (!active) await prepare();
+    if (pcm === null) return self.postMessage({ type: "ready", metrics: metrics() });
+    for (;;) {
+      status("Распознаём последовательность фонем…");
+      const start = performance.now();
+      let output;
+      try {
+        if (active.health.failed) throw new Error("GPU device lost");
+        const tensor = new active.ort.Tensor("float32", pcm, [1, pcm.length]);
+        output = await active.session.run({ input_values: tensor });
+        if (active.health.failed) throw new Error("GPU device lost");
+      } catch (error) {
+        output?.logits.dispose();
+        if (!candidates.length) throw error;
+        // Drivers can fail while compiling the first input shape or be lost later.
+        // Retry this exact recording on the next backend.
+        await active.session.release().catch(() => {});
+        active.device?.destroy();
+        active = undefined;
+        status("Переключаем распознавание на процессор…");
+        await prepare();
+        continue;
+      }
+      const inferenceMs = Math.round(performance.now() - start);
+      const tokens = decodePhonemes(output.logits, vocabulary);
+      output.logits.dispose();
+      weights = undefined;
+      self.postMessage({ type: "result", tokens, metrics: { ...metrics(), inferenceMs } });
       return;
     }
-    status("Распознаём последовательность фонем…");
-    const shape = [1, pcm.length];
-    // The pinned graph exposes a single float32 input for the unpadded recording.
-    const { logits } = await session.run({ input_values: new ort.Tensor("float32", pcm, shape) });
-    self.postMessage({ type: "result", tokens: decodePhonemes(logits, vocabulary) });
   } catch (error) {
     const message = error instanceof Error && /[А-Яа-яЁё]/.test(error.message)
       ? error.message
