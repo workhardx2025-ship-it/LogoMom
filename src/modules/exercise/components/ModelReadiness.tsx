@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 
-/** Mount once per unlock, including while the exercise advances to the next word. */
-export function ModelReadiness({ recordingPresent }: { recordingPresent: boolean }) {
-  const [prepareOnUnlock] = useState(!recordingPresent);
+/** Keep preparation alive for the lesson when the adult hides the private view. */
+export function useModelReadiness(prepareOnUnlock: boolean) {
   const [message, setMessage] = useState("Подготавливаем модель…");
   useEffect(() => {
     if (!prepareOnUnlock) return;
@@ -24,5 +23,5 @@ export function ModelReadiness({ recordingPresent }: { recordingPresent: boolean
     return () => controller.abort();
   }, [prepareOnUnlock]);
 
-  return prepareOnUnlock && !recordingPresent ? <p role="status">{message}</p> : null;
+  return message;
 }

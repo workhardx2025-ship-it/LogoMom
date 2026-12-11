@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { comparisonStatus, readJournalEntry, readStudentJournal, saveJournalEntry, type JournalEntry } from "./journal";
+import { comparisonStatus, readJournalEntry, readStudentJournal, saveJournalEntry, writeLiveJournalEntry, type JournalEntry } from "./journal";
 
 const first: JournalEntry = {
   id: "attempt-first", studentId: "student-one", lessonId: "lesson-private", wordId: "ryba",
@@ -57,6 +57,19 @@ describe("private pilot journal", () => {
     await saveJournalEntry(key, result);
     await saveJournalEntry(key, { ...rated, ratingTiming: "before_result", tokens: null });
     await expect(readStudentJournal(key, first.studentId)).resolves.toEqual([rated]);
+  });
+
+  it("can finish a private attempt with only the lesson's encryption key", async () => {
+    const raw = crypto.getRandomValues(new Uint8Array(32));
+    const writing = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
+    const reading = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+    const earlyRating: JournalEntry = { ...first, ratingTiming: "before_result" };
+    const complete = { ...earlyRating, tokens: ["r", "ɨ", "b", "ə"] };
+    await writeLiveJournalEntry(writing, earlyRating);
+    await writeLiveJournalEntry(writing, complete);
+    expect(values.size).toBe(1);
+    await expect(readStudentJournal(writing, first.studentId)).rejects.toThrow();
+    await expect(readStudentJournal(reading, first.studentId)).resolves.toEqual([complete]);
   });
 
   it("merges concurrent rating and transcription writes, retaining an empty completed result", async () => {

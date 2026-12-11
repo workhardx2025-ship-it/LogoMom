@@ -52,7 +52,7 @@ export function appendSessionAttempt(attempt: SessionAttempt): void {
   if (typeof window === "undefined") return;
 
   try {
-    const current = readSessionAttempts();
+    const current = readSessionAttempts().filter((saved) => saved.id !== attempt.id);
     window.localStorage.setItem(
       SESSION_LOG_STORAGE_KEY,
       JSON.stringify([...current, attempt].slice(-500)),

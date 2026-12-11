@@ -89,7 +89,7 @@ export function LessonsPageClient() {
 
       <p className={styles.pilotLink}>
         <Link href="/lessons/speech-pilot">Пробное занятие со звуком «р» →</Link>
-        <span>Рыба, корова, топор. Сравнение с речевой моделью в панели взрослого.</span>
+        <span>Скажи «рыба», «корова» или «топор», когда увидишь это слово, и открой его картинку.</span>
       </p>
 
       {data && data.lessons.length > 0 && (

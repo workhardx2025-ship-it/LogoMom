@@ -12,3 +12,21 @@ it("waits for speech, ignores a click and tolerates pauses within a word", () =>
   expect(ended(0.002, 3100)).toBe(false);
   expect(ended(0.002, 3180)).toBe(true);
 });
+
+it.each([
+  { room: 0.001, speech: 0.008 },
+  { room: 0.018, speech: 0.070 },
+])("ends after speech falls back to the room level ($room)", ({ room, speech }) => {
+  const ended = detectEndOfWord();
+  for (let t = 0; t < 300; t += 40) expect(ended(0, t)).toBe(false);
+  for (let t = 320; t < 1600; t += 40) expect(ended(room, t)).toBe(false);
+  for (let t = 1600; t <= 2040; t += 40) expect(ended(speech, t)).toBe(false);
+  for (let t = 2080; t < 2680; t += 40) expect(ended(room, t)).toBe(false);
+  expect(ended(room, 2720)).toBe(true);
+});
+
+it("hears a word that starts as soon as the microphone opens", () => {
+  const ended = detectEndOfWord();
+  for (let t = 0; t <= 240; t += 40) expect(ended(0.06, t)).toBe(false);
+  expect(ended(0, 900)).toBe(true);
+});

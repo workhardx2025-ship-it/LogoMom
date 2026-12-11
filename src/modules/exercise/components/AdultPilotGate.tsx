@@ -26,14 +26,15 @@ async function deriveCredentials(pin: string, salt: string) {
   );
   const [verifier, rawKey] = await Promise.all([derive(salt), derive("logomom.journal.v1:" + salt)]);
   const journalKey = await crypto.subtle.importKey("raw", rawKey, "AES-GCM", false, ["encrypt", "decrypt"]);
-  return { digest: toHex(new Uint8Array(verifier)), journalKey };
+  const writingKey = await crypto.subtle.importKey("raw", rawKey, "AES-GCM", false, ["encrypt"]);
+  return { digest: toHex(new Uint8Array(verifier)), journalKey, writingKey };
 }
 
 export function AdultPilotGate({
   children, allowSetup = true, openLabel = "Открыть панель взрослого", promptOnMount = false,
-  onOpenChange,
-  setupMessage = "Сначала нажмите «Повторить» и задайте код до новой записи.",
-}: { children: ReactNode; allowSetup?: boolean; openLabel?: string; setupMessage?: string; promptOnMount?: boolean; onOpenChange?: (open: boolean) => void }) {
+  onUnlock, onCredentialChange,
+  setupMessage = "Откройте панель и задайте код перед следующей записью.",
+}: { children: ReactNode; allowSetup?: boolean; openLabel?: string; setupMessage?: string; promptOnMount?: boolean; onUnlock?: (writingKey: CryptoKey) => void; onCredentialChange?: () => void }) {
   const [unlockedKey, setUnlockedKey] = useState<CryptoKey | null>(null);
   const [view, setView] = useState<"closed" | "enroll" | "unlock" | "open" | "unavailable">("closed");
   const [pin, setPin] = useState("");
@@ -50,8 +51,7 @@ export function AdultPilotGate({
     setRepeat("");
     setError("");
     setBusy(false);
-    onOpenChange?.(false);
-  }, [onOpenChange]);
+  }, []);
 
   useEffect(() => {
     const activeSequence = sequence;
@@ -61,7 +61,10 @@ export function AdultPilotGate({
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("pagehide", close);
     function onStorage(event: StorageEvent) {
-      if (event.key === null || event.key === STORAGE_KEY) close();
+      if (event.key === null || event.key === STORAGE_KEY) {
+        close();
+        onCredentialChange?.();
+      }
     }
     window.addEventListener("storage", onStorage);
     return () => {
@@ -70,7 +73,7 @@ export function AdultPilotGate({
       window.removeEventListener("pagehide", close);
       window.removeEventListener("storage", onStorage);
     };
-  }, [close]);
+  }, [close, onCredentialChange]);
 
   const begin = useCallback(() => {
     try {
@@ -109,7 +112,7 @@ export function AdultPilotGate({
       const enrolling = view === "enroll" && allowSetup && saved === null;
       const salt = enrolling ? toHex(crypto.getRandomValues(new Uint8Array(16))) : saved?.split(".")[0];
       if (!salt) throw new Error();
-      const { digest, journalKey } = await deriveCredentials(pin, salt);
+      const { digest, journalKey, writingKey } = await deriveCredentials(pin, salt);
       const credential = salt + "." + digest;
       if (request !== sequence.current) return;
       if (enrolling && localStorage.getItem(STORAGE_KEY) === null) {
@@ -123,7 +126,7 @@ export function AdultPilotGate({
       setRepeat("");
       setUnlockedKey(journalKey);
       setView("open");
-      onOpenChange?.(true);
+      onUnlock?.(writingKey);
     } catch {
       if (request === sequence.current) setError("Не удалось открыть панель. Проверьте доступ к памяти браузера.");
     } finally {

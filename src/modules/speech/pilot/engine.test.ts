@@ -65,6 +65,20 @@ it("stops a running worker when cancelled and can start a fresh attempt", async 
   await expect(second).resolves.toEqual(["r"]);
 });
 
+it("continues a recording when the adult closes the panel during preload", async () => {
+  const transcribe = await setup();
+  const { prepareModel } = await import("./engine");
+  const preloadController = new AbortController();
+  const preload = prepareModel(vi.fn(), preloadController.signal);
+  const cancelled = expect(preload).rejects.toMatchObject({ name: "AbortError" });
+  const result = transcribe(new Blob(["sample"]), vi.fn(), new AbortController().signal);
+  preloadController.abort();
+  await cancelled;
+  await vi.waitFor(() => expect(TestWorker.instances).toHaveLength(2));
+  TestWorker.instances[1].onmessage?.({ data: { type: "result", tokens: ["r"] } });
+  await expect(result).resolves.toEqual(["r"]);
+});
+
 it("resets the timeout on download progress and terminates an unresponsive worker", async () => {
   const transcribe = await setup();
   vi.useFakeTimers();

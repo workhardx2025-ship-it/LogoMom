@@ -1,15 +1,25 @@
-// Leave a short pause for stops and syllable boundaries inside a word.
+const MIN_VOICE_MS = 90;
+const END_PAUSE_MS = 650;
+
 export function detectEndOfWord() {
   let firstLoudAt = 0;
   let lastLoudAt: number | null = null;
+  let roomLevel: number | null = null;
   let heardSpeech = false;
   return (rms: number, now: number) => {
-    if (rms >= 0.012) {
+    // AudioContext can deliver digital silence while the microphone starts.
+    // Cap the initial estimate so speaking on the first frame still works.
+    if (roomLevel === null && rms > 0) roomLevel = Math.min(rms, 0.009);
+    const floor = roomLevel ?? 0;
+    const threshold = heardSpeech ? Math.max(0.004, floor * 1.8) : Math.max(0.005, floor * 2.8);
+    if (rms >= threshold) {
       if (lastLoudAt === null || now - lastLoudAt > 150) firstLoudAt = now;
       lastLoudAt = now;
-      if (now - firstLoudAt >= 90) heardSpeech = true;
+      if (now - firstLoudAt >= MIN_VOICE_MS) heardSpeech = true;
+    } else if (!heardSpeech && roomLevel !== null) {
+      roomLevel += (rms - roomLevel) * 0.12;
     }
-    return heardSpeech && lastLoudAt !== null && now - lastLoudAt >= 650;
+    return heardSpeech && lastLoudAt !== null && now - lastLoudAt >= END_PAUSE_MS;
   };
 }
 

@@ -75,8 +75,12 @@ async function mergeJournalEntry(key: CryptoKey, name: string, entry: JournalEnt
   const tokens = saved?.tokens ?? entry.tokens;
   if (saved && saved.rating === rating && saved.tokens === tokens) return;
 
+  await encryptEntry(key, name, { ...(saved ?? entry), tokens, rating, ratingTiming });
+}
+
+async function encryptEntry(key: CryptoKey, name: string, entry: JournalEntry) {
   // Only these fields belong on disk. A recorder may also have an audio Blob in memory.
-  const { id, studentId, lessonId, wordId, word, position, recordedAt } = saved ?? entry;
+  const { id, studentId, lessonId, wordId, word, position, recordedAt, tokens, rating, ratingTiming } = entry;
   const payload = JSON.stringify({
     id, studentId, lessonId, wordId, word, position, recordedAt, tokens, rating,
     ratingTiming: rating === null ? undefined : ratingTiming,
@@ -86,7 +90,12 @@ async function mergeJournalEntry(key: CryptoKey, name: string, entry: JournalEnt
     { name: "AES-GCM", iv, additionalData: encoder.encode(name) },
     key, encoder.encode(payload),
   );
-  storage.setItem(name, toBase64(iv) + "." + toBase64(new Uint8Array(encrypted)));
+  window.localStorage.setItem(name, toBase64(iv) + "." + toBase64(new Uint8Array(encrypted)));
+}
+
+/** The player owns this freshly generated attempt ID and serializes its complete snapshots. */
+export async function writeLiveJournalEntry(writingKey: CryptoKey, entry: JournalEntry) {
+  await encryptEntry(writingKey, await entryName(entry.studentId, entry.id), entry);
 }
 
 const pendingWrites = new Map<string, Promise<void>>();

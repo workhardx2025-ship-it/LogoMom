@@ -117,7 +117,9 @@ export async function prepareModel(onStatus: (message: string) => void, signal: 
 export async function transcribeRecording(audio: Blob, onStatus: (message: string) => void, signal: AbortSignal) {
   if (warming) {
     onStatus("Ожидаем готовности модели…");
-    await warming;
+    // Closing the adult panel may cancel its preload while this recording is waiting.
+    // An active recording can initialize its own session after a failed preload.
+    await warming.catch(() => {});
   }
   return runWorker(audio, onStatus, signal);
 }
