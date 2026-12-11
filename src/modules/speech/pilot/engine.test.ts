@@ -1,0 +1,65 @@
+import { afterEach, expect, it, vi } from "vitest";
+
+class TestWorker {
+  static instances: TestWorker[] = [];
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  terminate = vi.fn();
+  postMessage = vi.fn();
+  constructor() {
+    TestWorker.instances.push(this);
+  }
+}
+
+async function setup(samples = Float32Array.from({ length: 800 }, (_, i) => i % 2 - 0.5)) {
+  vi.resetModules();
+  TestWorker.instances = [];
+  vi.stubGlobal("Worker", TestWorker);
+  vi.stubGlobal("OfflineAudioContext", class {
+    async decodeAudioData() {
+      return { duration: samples.length / 16000, numberOfChannels: 1, getChannelData: () => samples };
+    }
+  });
+  return (await import("./engine")).transcribeRecording;
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it("returns an empty result without starting a worker for silence", async () => {
+  const transcribe = await setup(new Float32Array(800));
+  await expect(transcribe(new Blob(["silent"]), vi.fn(), new AbortController().signal)).resolves.toEqual([]);
+  expect(TestWorker.instances).toHaveLength(0);
+});
+
+it("stops a running worker when cancelled and can start a fresh attempt", async () => {
+  const transcribe = await setup();
+  const audio = new Blob(["sample"]);
+  const controller = new AbortController();
+  const first = transcribe(audio, vi.fn(), controller.signal);
+  await vi.waitFor(() => expect(TestWorker.instances).toHaveLength(1));
+  controller.abort();
+  await expect(first).rejects.toMatchObject({ name: "AbortError" });
+  expect(TestWorker.instances[0].terminate).toHaveBeenCalledOnce();
+
+  const second = transcribe(audio, vi.fn(), new AbortController().signal);
+  await vi.waitFor(() => expect(TestWorker.instances).toHaveLength(2));
+  TestWorker.instances[1].onmessage?.({ data: { type: "result", tokens: ["r"] } });
+  await expect(second).resolves.toEqual(["r"]);
+});
+
+it("resets the timeout on download progress and terminates an unresponsive worker", async () => {
+  const transcribe = await setup();
+  vi.useFakeTimers();
+  const run = transcribe(new Blob(["sample"]), vi.fn(), new AbortController().signal);
+  const error = expect(run).rejects.toThrow("не дождался");
+  await vi.advanceTimersByTimeAsync(170_000);
+  const worker = TestWorker.instances[0];
+  worker.onmessage?.({ data: { type: "status", message: "Загрузка…" } });
+  await vi.advanceTimersByTimeAsync(170_000);
+  expect(worker.terminate).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(10_000);
+  await error;
+  expect(worker.terminate).toHaveBeenCalledOnce();
+});

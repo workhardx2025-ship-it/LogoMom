@@ -87,6 +87,11 @@ export function LessonsPageClient() {
         </Link>
       </section>
 
+      <p className={styles.pilotLink}>
+        <Link href="/lessons/speech-pilot">Пробное занятие со звуком «р» →</Link>
+        <span>Рыба, корова, топор. Сравнение с речевой моделью в панели взрослого.</span>
+      </p>
+
       {data && data.lessons.length > 0 && (
         <section className={styles.summary} aria-label="Сводка по урокам">
           <div>

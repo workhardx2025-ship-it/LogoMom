@@ -1,0 +1,38 @@
+.panel {
+  margin-block: 16px;
+  padding: 18px;
+  border: 1px solid var(--line, #d6ded9);
+  border-radius: 17px;
+  background: white;
+  color: var(--ink);
+}
+.panel button {
+  padding: 9px 16px;
+  border: 1px solid var(--line, #d6ded9);
+  border-radius: 11px;
+  background: #f3f8f6;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.form, .form label {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+.form input {
+  width: 9em;
+  padding: 8px;
+  border: 1px solid #878f91;
+  border-radius: 8px;
+  font: inherit;
+}

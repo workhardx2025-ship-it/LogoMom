@@ -78,7 +78,7 @@ export const prototypeSpeechAnalyzer: SpeechAnalyzer = {
       input,
       "uncertain",
       audioQuality,
-      "Запись получена. В прототипе произношение не проверяется — результат подтверждает взрослый.",
+      "Запись получена. Результат подтверждает взрослый.",
     );
   },
 };

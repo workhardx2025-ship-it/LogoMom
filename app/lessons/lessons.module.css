@@ -1,3 +1,17 @@
+.pilotLink {
+  display: grid;
+  gap: 5px;
+  margin: 24px 0;
+  color: var(--muted);
+}
+
+.pilotLink a {
+  width: fit-content;
+  color: var(--ink);
+  font-weight: 800;
+  text-underline-offset: 3px;
+}
+
 .page {
   width: min(1180px, calc(100% - 40px));
   margin: 0 auto;

@@ -7,15 +7,21 @@ import {
   appendSessionAttempt,
   type SessionAttempt,
 } from "@/src/modules/exercise/session-log";
+import { evaluatePronunciation } from "@/src/modules/pronunciation-rules/evaluate";
 import type {
   SpeechAnalysis,
   SpeechOutcome,
 } from "@/src/modules/speech/contracts";
+import { isPilotWord } from "@/src/modules/speech/pilot/words";
+import { prototypeSpeechAnalyzer } from "@/src/modules/speech/server/mock-speech-analyzer";
 
+import { AdultPilotGate } from "./AdultPilotGate";
+import { PilotComparison, type PilotRating } from "./PilotComparison";
 import styles from "./ExercisePlayer.module.css";
 
 type Phase =
   | "ready"
+  | "requesting"
   | "recording"
   | "analyzing"
   | "accepted"
@@ -51,6 +57,7 @@ type ExercisePlayerProps = {
   targetSound?: string;
   mode?: "repeat" | "read";
   evaluationMode?: EvaluationMode;
+  speechPilot?: boolean;
   onComplete?: (summary: ExerciseCompletion) => void;
 };
 
@@ -58,6 +65,14 @@ type SessionStats = {
   acceptedWords: number;
   skippedWords: number;
   attempts: number;
+};
+
+type PilotRecording = {
+  id: string;
+  wordId: string;
+  audio: Blob;
+  rating: PilotRating | null;
+  tokens: string[] | null;
 };
 
 const MAX_RECORDING_MS = 8_000;
@@ -79,12 +94,14 @@ export function ExercisePlayer({
   targetSound = "Р",
   mode = "repeat",
   evaluationMode = "target_only",
+  speechPilot = false,
   onComplete,
 }: ExercisePlayerProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [phase, setPhase] = useState<Phase>("ready");
   const [error, setError] = useState<string | null>(null);
   const [latestAnalysis, setLatestAnalysis] = useState<SpeechAnalysis | null>(null);
+  const [pilotRecording, setPilotRecording] = useState<PilotRecording | null>(null);
   const [stats, setStats] = useState<SessionStats>({
     acceptedWords: 0,
     skippedWords: 0,
@@ -92,7 +109,7 @@ export function ExercisePlayer({
   });
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
+  const microphoneRequest = useRef<symbol | null>(null);
   const recordingStartedAtRef = useRef(0);
   const recordingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const completionReportedRef = useRef(false);
@@ -100,6 +117,7 @@ export function ExercisePlayer({
 
   const currentWord = words[currentIndex];
   const completed = phase === "finished";
+  const busy = phase === "requesting" || phase === "recording" || phase === "analyzing";
   const completedWords = completed
     ? words.length
     : phase === "accepted"
@@ -126,6 +144,7 @@ export function ExercisePlayer({
 
   useEffect(() => {
     return () => {
+      microphoneRequest.current = null;
       if (recordingTimeoutRef.current) clearTimeout(recordingTimeoutRef.current);
       if (recorderRef.current) recorderRef.current.onstop = null;
       if (recorderRef.current?.state === "recording") recorderRef.current.stop();
@@ -153,18 +172,39 @@ export function ExercisePlayer({
     setPhase("analyzing");
     setError(null);
     setLatestAnalysis(null);
+    setPilotRecording(null);
 
     try {
-      const formData = new FormData();
-      formData.append("wordId", submittedWord.id);
-      formData.append("audio", audio, "attempt.webm");
-      formData.append("durationMs", String(durationMs));
-      if (simulation) formData.append("simulation", simulation);
+      let result: AnalyzeResponse;
+      if (!simulation && isPilotWord(submittedWord.id)) {
+        const analysis = await prototypeSpeechAnalyzer.analyze({
+          expectedWord: submittedWord.word,
+          targetPhoneme: submittedWord.targetPhoneme,
+          audioBytes: audio.size,
+          durationMs,
+          mimeType: audio.type,
+        });
+        result = {
+          wordId: submittedWord.id,
+          analysis,
+          decision: evaluatePronunciation(analysis, submittedWord.rules),
+        };
+        if (analysis.diagnostics.audioQuality === "ok") {
+          setPilotRecording({
+            id: createAttemptId(), wordId: submittedWord.id, audio, rating: null, tokens: null,
+          });
+        }
+      } else {
+        const formData = new FormData();
+        formData.append("wordId", submittedWord.id);
+        formData.append("audio", audio, "attempt.webm");
+        formData.append("durationMs", String(durationMs));
+        if (simulation) formData.append("simulation", simulation);
 
-      const response = await fetch("/api/speech/analyze", { method: "POST", body: formData });
-      if (!response.ok) throw new Error("analysis_failed");
-
-      const result = (await response.json()) as AnalyzeResponse;
+        const response = await fetch("/api/speech/analyze", { method: "POST", body: formData });
+        if (!response.ok) throw new Error("analysis_failed");
+        result = await response.json() as AnalyzeResponse;
+      }
       logAttempt({
         lessonId,
         studentId,
@@ -189,20 +229,28 @@ export function ExercisePlayer({
       }
       setPhase(result.decision.status);
     } catch {
-      setError("Не удалось проверить запись. Попробуйте ещё раз или используйте панель взрослого.");
+      setError("Не удалось проверить запись. Попробуйте ещё раз.");
       setPhase("ready");
     }
   }
 
   async function startRecording() {
+    if (microphoneRequest.current || busy) return;
     setError(null);
     setLatestAnalysis(null);
+    setPilotRecording(null);
 
     if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-      setError("В этом браузере запись недоступна. Используйте панель взрослого ниже.");
+      setError(speechPilot
+        ? "В этом браузере запись недоступна. Откройте занятие в браузере с поддержкой записи."
+        : "В этом браузере запись недоступна. Используйте панель взрослого ниже.");
+      setPhase("ready");
       return;
     }
 
+    setPhase("requesting");
+    const request = Symbol();
+    microphoneRequest.current = request;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -211,19 +259,23 @@ export function ExercisePlayer({
           autoGainControl: true,
         },
       });
-      const recorder = new MediaRecorder(stream);
+      if (microphoneRequest.current !== request) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
       streamRef.current = stream;
+      const recorder = new MediaRecorder(stream);
       recorderRef.current = recorder;
-      chunksRef.current = [];
+      const chunks: Blob[] = [];
 
       recorder.ondataavailable = (event) => {
-        if (event.data.size > 0) chunksRef.current.push(event.data);
+        if (event.data.size > 0) chunks.push(event.data);
       };
       recorder.onstop = () => {
         if (recordingTimeoutRef.current) clearTimeout(recordingTimeoutRef.current);
         recordingTimeoutRef.current = null;
         const durationMs = Math.max(0, Date.now() - recordingStartedAtRef.current);
-        const audio = new Blob(chunksRef.current, {
+        const audio = new Blob(chunks, {
           type: recorder.mimeType || "audio/webm",
         });
         stream.getTracks().forEach((track) => track.stop());
@@ -232,7 +284,12 @@ export function ExercisePlayer({
         void submitAudio(audio, durationMs);
       };
       recorder.onerror = () => {
+        recorder.onstop = null;
+        if (recordingTimeoutRef.current) clearTimeout(recordingTimeoutRef.current);
+        recordingTimeoutRef.current = null;
         stream.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+        recorderRef.current = null;
         setError("Запись прервалась. Проверьте микрофон и попробуйте ещё раз.");
         setPhase("audio_error");
       };
@@ -244,8 +301,16 @@ export function ExercisePlayer({
         if (recorder.state === "recording") recorder.stop();
       }, MAX_RECORDING_MS);
     } catch {
-      setError("Разрешите доступ к микрофону или используйте панель взрослого ниже.");
+      if (microphoneRequest.current !== request) return;
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+      recorderRef.current = null;
+      setError(speechPilot
+        ? "Проверьте микрофон и разрешите браузеру доступ к нему."
+        : "Разрешите доступ к микрофону или используйте панель взрослого ниже.");
       setPhase("ready");
+    } finally {
+      if (microphoneRequest.current === request) microphoneRequest.current = null;
     }
   }
 
@@ -254,6 +319,7 @@ export function ExercisePlayer({
   }
 
   function moveNext() {
+    setPilotRecording(null);
     if (currentIndex >= words.length - 1) {
       setPhase("finished");
       return;
@@ -266,6 +332,7 @@ export function ExercisePlayer({
   }
 
   function repeatAttempt() {
+    setPilotRecording(null);
     setPhase("ready");
     setError(null);
     setLatestAnalysis(null);
@@ -319,10 +386,12 @@ export function ExercisePlayer({
       acceptedWords: current.acceptedWords + 1,
     }));
     setPhase("accepted");
+    setPilotRecording(null);
   }
 
   function restart() {
     completionReportedRef.current = false;
+    setPilotRecording(null);
     setCurrentIndex(0);
     setPhase("ready");
     setError(null);
@@ -407,16 +476,18 @@ export function ExercisePlayer({
                     type="button"
                     aria-label={phase === "recording" ? "Остановить запись" : "Начать запись"}
                     onClick={phase === "recording" ? stopRecording : startRecording}
-                    disabled={phase === "analyzing"}
+                    disabled={phase === "analyzing" || phase === "requesting"}
                   >
                     <span aria-hidden="true">{phase === "recording" ? "■" : "●"}</span>
                   </button>
                   <span className={styles.recordCaption}>
-                    {phase === "recording"
-                      ? "Говори и нажми, когда закончишь"
-                      : phase === "analyzing"
-                        ? "Проверяем качество записи…"
-                        : "Нажми и скажи слово"}
+                    {phase === "requesting"
+                      ? "Ожидаем доступ к микрофону…"
+                      : phase === "recording"
+                        ? "Говори и нажми, когда закончишь"
+                        : phase === "analyzing"
+                          ? "Проверяем качество записи…"
+                          : "Нажми и скажи слово"}
                   </span>
                 </>
               )}
@@ -447,7 +518,7 @@ export function ExercisePlayer({
                 <>
                   <span className={styles.stateMark} aria-hidden="true">?</span>
                   <h3>Нужно решение взрослого</h3>
-                  <p>Аудио записано, но прототип пока не умеет проверять произношение.</p>
+                  <p>Взрослый может принять произношение или предложить ещё одну попытку.</p>
                   <div className={styles.resultActions}>
                     <button className={styles.primaryButton} type="button" onClick={acceptByAdult}>
                       Подтвердить
@@ -492,35 +563,56 @@ export function ExercisePlayer({
           <div className={styles.prototypeNotice}>
             <span className={styles.noticeMark} aria-hidden="true">i</span>
             <div>
-              <strong>Тестовый анализ без речевой модели</strong>
+              <strong>Как проверяется запись</strong>
               <p>
-                Запись проверяется только на наличие, размер и длительность. Система не распознаёт слово и не оценивает звук «{targetSound}».
+                Игра проверяет длительность и объём аудио. Решение о произношении принимает взрослый.
               </p>
             </div>
           </div>
 
-          {phase !== "accepted" && (
+          {isPilotWord(currentWord.id) && (phase === "ready" || pilotRecording?.wordId === currentWord.id) && (
+            <AdultPilotGate key={pilotRecording?.id ?? `setup-${currentIndex}`} allowSetup={!pilotRecording}>
+              {pilotRecording ? (
+                <PilotComparison
+                  audio={pilotRecording.audio}
+                  word={currentWord}
+                  rating={pilotRecording.rating}
+                  tokens={pilotRecording.tokens}
+                  onCommit={(rating) => setPilotRecording((current) =>
+                    current?.id === pilotRecording.id ? { ...current, rating } : current
+                  )}
+                  onTranscription={(tokens) => setPilotRecording((current) =>
+                    current?.id === pilotRecording.id ? { ...current, tokens } : current
+                  )}
+                />
+              ) : (
+                <p>После записи слова здесь можно будет прослушать попытку и сравнить свою оценку с моделью.</p>
+              )}
+            </AdultPilotGate>
+          )}
+
+          {!speechPilot && phase !== "accepted" && (
             <details className={styles.prototypeControls}>
               <summary>Панель взрослого: смоделировать результат</summary>
               <p>Эти кнопки нужны для проверки всех состояний интерфейса.</p>
               <div className={styles.prototypeActions}>
-                <button type="button" onClick={() => simulate("accepted")} disabled={phase === "recording" || phase === "analyzing"}>
+                <button type="button" onClick={() => simulate("accepted")} disabled={busy}>
                   Принято
                 </button>
-                <button type="button" onClick={() => simulate("retry")} disabled={phase === "recording" || phase === "analyzing"}>
+                <button type="button" onClick={() => simulate("retry")} disabled={busy}>
                   Повторить
                 </button>
-                <button type="button" onClick={() => simulate("uncertain")} disabled={phase === "recording" || phase === "analyzing"}>
+                <button type="button" onClick={() => simulate("uncertain")} disabled={busy}>
                   Не уверен
                 </button>
-                <button type="button" onClick={() => simulate("audio_error")} disabled={phase === "recording" || phase === "analyzing"}>
+                <button type="button" onClick={() => simulate("audio_error")} disabled={busy}>
                   Ошибка записи
                 </button>
               </div>
             </details>
           )}
 
-          {phase !== "recording" && phase !== "analyzing" && phase !== "accepted" && (
+          {!busy && phase !== "accepted" && (
             <button className={styles.skipButton} type="button" onClick={skipWord}>
               Пропустить это слово
             </button>
