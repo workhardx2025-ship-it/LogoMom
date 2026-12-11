@@ -389,11 +389,6 @@
   color: var(--muted, #66747a);
 }
 
-.completion .savedNote {
-  margin-bottom: 25px;
-  font-size: 0.82rem;
-}
-
 .emptyState {
   width: min(720px, 100%);
   margin: 0 auto;

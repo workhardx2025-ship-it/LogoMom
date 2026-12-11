@@ -496,6 +496,7 @@
 .cardFooter {
   border-top: 1px solid #f0e9df;
   padding-top: 13px;
+  flex-wrap: wrap;
 }
 
 .cardStats {
@@ -515,6 +516,92 @@
   font-size: 0.72rem;
   white-space: nowrap;
 }
+
+.cardActions,
+.historyToolbar,
+.historyToolbar label,
+.attemptHeading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.historyToggle {
+  min-height: 36px;
+  border: 1px solid #cbddd4;
+  border-radius: 14px;
+  padding: 0 13px;
+  background: #f1f8f4;
+  color: #29553f;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.historyToolbar,
+.attemptHeading {
+  justify-content: space-between;
+}
+
+.historyToolbar h4,
+.attemptHeading h5 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.historyToolbar label {
+  min-height: 36px;
+  font-size: 0.87rem;
+  cursor: pointer;
+}
+
+.historyToolbar input {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  accent-color: #316749;
+}
+
+.attemptList {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attempt {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #e4e6df;
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+
+.attemptHeading time,
+.attemptDetails dt {
+  color: #526168;
+  font-size: 0.81rem;
+}
+
+.attemptDetails {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 8px 14px;
+  margin: 12px 0 0;
+  font-size: 0.9rem;
+}
+
+.attemptDetails dd {
+  margin: 0;
+}
+
+.comparisonStatus {
+  font-weight: 800;
+}
+
+.comparisonStatus[data-status="agree"] { color: #27674d; }
+.comparisonStatus[data-status="disagree"] { color: #914623; }
 
 .formPanel {
   position: sticky;
@@ -823,7 +910,10 @@
   .filterField select { width: min(180px, 55%); }
   .cardTop { align-items: flex-start; }
   .cardFooter { align-items: flex-start; flex-direction: column; }
-  .lessonLink { width: 100%; }
+  .cardActions { width: 100%; }
+  .cardActions > * { flex: 1 1 auto; }
+  .attemptDetails { grid-template-columns: 1fr; gap: 2px; }
+  .attemptDetails dt:not(:first-child) { margin-top: 8px; }
 }
 
 @media (max-width: 430px) {

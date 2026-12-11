@@ -46,8 +46,16 @@
   accent-color: #315d50;
 }
 
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 12px;
+}
+
 .output {
   display: grid;
+  align-content: start;
+  min-width: 0;
   gap: 8px;
   padding: 12px 14px;
   border-radius: 12px;

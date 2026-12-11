@@ -1,8 +1,8 @@
 import Link from "next/link";
 
 import { getWordById } from "@/src/modules/content/word-repository";
-import { ExercisePlayer } from "@/src/modules/exercise/components/ExercisePlayer";
 import { PILOT_WORD_IDS } from "@/src/modules/speech/pilot/words";
+import { PilotSession } from "./PilotSession";
 import styles from "../[id]/lesson.module.css";
 
 export default function SpeechPilotPage() {
@@ -17,11 +17,7 @@ export default function SpeechPilotPage() {
       <div className={styles.contextBar}>
         <Link href="/lessons" className={styles.backLink}>← К списку уроков</Link>
       </div>
-      <p className={styles.pilotIntro}>
-        Перед первой записью задайте код в панели взрослого под карточкой слова.
-        После записи откройте её снова, чтобы сравнить свою оценку с моделью.
-      </p>
-      <ExercisePlayer words={words} lessonTitle="Звук «р» в трёх словах" speechPilot />
+      <PilotSession words={words} />
     </main>
   );
 }

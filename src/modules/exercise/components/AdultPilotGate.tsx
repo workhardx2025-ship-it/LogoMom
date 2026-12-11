@@ -1,28 +1,39 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import styles from "./AdultPilotGate.module.css";
 
 const STORAGE_KEY = "logomom.pilot.pin.v1";
 const pinPattern = /^[0-9]{4,8}$/;
+const JournalKeyContext = createContext<CryptoKey | null>(null);
+
+export function useAdultJournalKey() {
+  const key = useContext(JournalKeyContext);
+  if (!key) throw new Error("Откройте панель взрослого для доступа к журналу.");
+  return key;
+}
 
 function toHex(bytes: Uint8Array) {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-async function pinDigest(pin: string, salt: string) {
+async function deriveCredentials(pin: string, salt: string) {
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey("raw", encoder.encode(pin), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", hash: "SHA-256", salt: encoder.encode(salt), iterations: 210000 },
-    key, 256,
+  // Keep the existing PIN verifier; derive the encryption key in a separate domain.
+  const derive = (domain: string) => crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt: encoder.encode(domain), iterations: 210000 }, key, 256,
   );
-  return toHex(new Uint8Array(bits));
+  const [verifier, rawKey] = await Promise.all([derive(salt), derive("logomom.journal.v1:" + salt)]);
+  const journalKey = await crypto.subtle.importKey("raw", rawKey, "AES-GCM", false, ["encrypt", "decrypt"]);
+  return { digest: toHex(new Uint8Array(verifier)), journalKey };
 }
 
 export function AdultPilotGate({
-  children, allowSetup = true,
-}: { children: ReactNode; allowSetup?: boolean }) {
+  children, allowSetup = true, openLabel = "Открыть панель взрослого", promptOnMount = false,
+  setupMessage = "Сначала нажмите «Повторить» и задайте код до новой записи.",
+}: { children: ReactNode; allowSetup?: boolean; openLabel?: string; setupMessage?: string; promptOnMount?: boolean }) {
+  const [unlockedKey, setUnlockedKey] = useState<CryptoKey | null>(null);
   const [view, setView] = useState<"closed" | "enroll" | "unlock" | "open" | "unavailable">("closed");
   const [pin, setPin] = useState("");
   const [repeat, setRepeat] = useState("");
@@ -32,6 +43,7 @@ export function AdultPilotGate({
 
   function close() {
     sequence.current++;
+    setUnlockedKey(null);
     setView("closed");
     setPin("");
     setRepeat("");
@@ -46,22 +58,25 @@ export function AdultPilotGate({
     }
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("pagehide", close);
-    window.addEventListener("storage", close);
+    function onStorage(event: StorageEvent) {
+      if (event.key === null || event.key === STORAGE_KEY) close();
+    }
+    window.addEventListener("storage", onStorage);
     return () => {
       activeSequence.current++;
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("pagehide", close);
-      window.removeEventListener("storage", close);
+      window.removeEventListener("storage", onStorage);
     };
   }, []);
 
-  function begin() {
+  const begin = useCallback(() => {
     try {
       if (!window.crypto.subtle) throw new Error();
       const saved = localStorage.getItem(STORAGE_KEY);
       if (!saved && !allowSetup) {
         setView("unavailable");
-        setError("Сначала нажмите «Повторить» и задайте код до новой записи.");
+        setError(setupMessage);
       } else {
         setView(saved ? "unlock" : "enroll");
       }
@@ -69,7 +84,13 @@ export function AdultPilotGate({
       setView("unavailable");
       setError("Для панели откройте приложение по HTTPS или на localhost и разрешите локальное хранилище.");
     }
-  }
+  }, [allowSetup, setupMessage]);
+
+  useEffect(() => {
+    if (!promptOnMount) return;
+    const timer = window.setTimeout(begin, 0);
+    return () => window.clearTimeout(timer);
+  }, [begin, promptOnMount]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -86,7 +107,8 @@ export function AdultPilotGate({
       const enrolling = view === "enroll" && allowSetup && saved === null;
       const salt = enrolling ? toHex(crypto.getRandomValues(new Uint8Array(16))) : saved?.split(".")[0];
       if (!salt) throw new Error();
-      const credential = salt + "." + await pinDigest(pin, salt);
+      const { digest, journalKey } = await deriveCredentials(pin, salt);
+      const credential = salt + "." + digest;
       if (request !== sequence.current) return;
       if (enrolling && localStorage.getItem(STORAGE_KEY) === null) {
         localStorage.setItem(STORAGE_KEY, credential);
@@ -97,6 +119,7 @@ export function AdultPilotGate({
       }
       setPin("");
       setRepeat("");
+      setUnlockedKey(journalKey);
       setView("open");
     } catch {
       if (request === sequence.current) setError("Не удалось открыть панель. Проверьте доступ к памяти браузера.");
@@ -108,14 +131,16 @@ export function AdultPilotGate({
   return (
     <section className={styles.panel} aria-label="Панель взрослого">
       {view === "closed" ? (
-        <button type="button" onClick={begin}>Открыть панель взрослого</button>
+        <button type="button" onClick={begin}>{openLabel}</button>
       ) : (
         <>
           <div className={styles.heading}>
             <strong>Панель взрослого</strong>
             <button type="button" onClick={close}>Скрыть и заблокировать</button>
           </div>
-          {view === "open" && children}
+          {view === "open" && unlockedKey && (
+            <JournalKeyContext.Provider value={unlockedKey}>{children}</JournalKeyContext.Provider>
+          )}
           {(view === "unlock" || view === "enroll") && (
             <form className={styles.form} onSubmit={submit}>
               <label>

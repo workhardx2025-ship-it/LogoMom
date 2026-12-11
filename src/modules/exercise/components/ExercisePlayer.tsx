@@ -16,7 +16,7 @@ import { isPilotWord } from "@/src/modules/speech/pilot/words";
 import { prototypeSpeechAnalyzer } from "@/src/modules/speech/server/mock-speech-analyzer";
 
 import { AdultPilotGate } from "./AdultPilotGate";
-import { PilotComparison, type PilotRating } from "./PilotComparison";
+import { PilotComparison } from "./PilotComparison";
 import styles from "./ExercisePlayer.module.css";
 
 type Phase =
@@ -52,7 +52,7 @@ type ExercisePlayerProps = {
   words: WordExercise[];
   childName?: string;
   lessonId?: string;
-  studentId?: string;
+  studentId: string;
   lessonTitle?: string;
   targetSound?: string;
   mode?: "repeat" | "read";
@@ -70,9 +70,8 @@ type SessionStats = {
 type PilotRecording = {
   id: string;
   wordId: string;
+  recordedAt: string;
   audio: Blob;
-  rating: PilotRating | null;
-  tokens: string[] | null;
 };
 
 const MAX_RECORDING_MS = 8_000;
@@ -111,6 +110,7 @@ export function ExercisePlayer({
   const streamRef = useRef<MediaStream | null>(null);
   const microphoneRequest = useRef<symbol | null>(null);
   const recordingStartedAtRef = useRef(0);
+  const pendingJournalWriteRef = useRef(Promise.resolve());
   const recordingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const completionReportedRef = useRef(false);
   const onCompleteRef = useRef(onComplete);
@@ -191,7 +191,10 @@ export function ExercisePlayer({
         };
         if (analysis.diagnostics.audioQuality === "ok") {
           setPilotRecording({
-            id: createAttemptId(), wordId: submittedWord.id, audio, rating: null, tokens: null,
+            id: createAttemptId(),
+            wordId: submittedWord.id,
+            recordedAt: new Date(recordingStartedAtRef.current).toISOString(),
+            audio,
           });
         }
       } else {
@@ -451,7 +454,6 @@ export function ExercisePlayer({
             <p>
               Пройдено слов: {words.length}. Принято: {stats.acceptedWords}, пропущено: {stats.skippedWords}.
             </p>
-            <p className={styles.savedNote}>Результаты попыток сохранены только в этом браузере.</p>
             <button className={styles.primaryButton} type="button" onClick={restart}>
               Пройти ещё раз
             </button>
@@ -509,7 +511,6 @@ export function ExercisePlayer({
                     {currentWord.rewardSymbol}
                   </div>
                   <h3>Слово принято</h3>
-                  <p>Результат отмечен в локальном журнале.</p>
                   <button className={styles.secondaryButton} type="button" onClick={moveNext}>
                     {currentIndex === words.length - 1 ? "Завершить урок" : "Следующее слово"}
                   </button>
@@ -575,15 +576,12 @@ export function ExercisePlayer({
               {pilotRecording ? (
                 <PilotComparison
                   audio={pilotRecording.audio}
+                  recordingId={pilotRecording.id}
+                  recordedAt={pilotRecording.recordedAt}
+                  pendingWriteRef={pendingJournalWriteRef}
+                  studentId={studentId}
+                  lessonId={lessonId}
                   word={currentWord}
-                  rating={pilotRecording.rating}
-                  tokens={pilotRecording.tokens}
-                  onCommit={(rating) => setPilotRecording((current) =>
-                    current?.id === pilotRecording.id ? { ...current, rating } : current
-                  )}
-                  onTranscription={(tokens) => setPilotRecording((current) =>
-                    current?.id === pilotRecording.id ? { ...current, tokens } : current
-                  )}
                 />
               ) : (
                 <p>После записи слова здесь можно будет прослушать попытку и сравнить свою оценку с моделью.</p>

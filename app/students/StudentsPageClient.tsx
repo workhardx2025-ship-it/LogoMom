@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useMemo, useRef, useState } from "react";
+import { FormEvent, useId, useMemo, useRef, useState } from "react";
 
+import { AdultPilotGate } from "@/src/modules/exercise/components/AdultPilotGate";
 import {
   STUDENT_STATUS_LABELS,
   useStudentsStore,
@@ -11,6 +12,7 @@ import {
   type StudentStatus,
 } from "@/src/modules/students";
 
+import { StudentAttemptHistory } from "./StudentAttemptHistory";
 import styles from "./students.module.css";
 
 const SOUND_OPTIONS = ["Р", "Рь", "Л", "Ль", "С", "З", "Ш", "Ж", "Ч", "Щ"];
@@ -59,10 +61,15 @@ const validateForm = (form: typeof initialForm): FormErrors => {
 function StudentCard({
   student,
   onStatusChange,
+  historyExpanded,
+  onToggleHistory,
 }: {
   student: Student;
   onStatusChange: (id: string, status: StudentStatus) => void;
+  historyExpanded: boolean;
+  onToggleHistory: () => void;
 }) {
+  const historyId = useId();
   const initials = student.name
     .split(/\s+/)
     .slice(0, 2)
@@ -121,10 +128,25 @@ function StudentCard({
           <span><strong>{student.completedLessons}</strong> занятий</span>
           <span>Последнее: {formatDate(student.lastLessonAt)}</span>
         </div>
-        <Link className={styles.lessonLink} href={`/lessons/new?studentId=${encodeURIComponent(student.id)}`}>
-          Создать урок <span aria-hidden="true">→</span>
-        </Link>
+        <div className={styles.cardActions}>
+          <button type="button" className={styles.historyToggle} onClick={onToggleHistory}
+            aria-expanded={historyExpanded} aria-controls={historyExpanded ? historyId : undefined}>
+            {historyExpanded ? "Свернуть историю" : "История попыток"}
+            <span className={styles.visuallyHidden}> — {student.name}</span>
+          </button>
+          <Link className={styles.lessonLink} href={`/lessons/new?studentId=${encodeURIComponent(student.id)}`}>
+            Создать урок <span aria-hidden="true">→</span>
+          </Link>
+        </div>
       </div>
+      {historyExpanded && (
+        <div id={historyId}>
+          <AdultPilotGate allowSetup={false} promptOnMount openLabel="Открыть историю по коду взрослого"
+            setupMessage="Сначала задайте код взрослого в уроке перед записью первой попытки.">
+            <StudentAttemptHistory studentId={student.id} />
+          </AdultPilotGate>
+        </div>
+      )}
     </article>
   );
 }
@@ -133,6 +155,7 @@ export function StudentsPageClient() {
   const { students, isHydrated, error, addStudent, changeStatus } = useStudentsStore();
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [historyStudentId, setHistoryStudentId] = useState<string | null>(null);
   const [form, setForm] = useState(initialForm);
   const [formErrors, setFormErrors] = useState<FormErrors>({});
   const [announcement, setAnnouncement] = useState("");
@@ -283,7 +306,9 @@ export function StudentsPageClient() {
           ) : filteredStudents.length ? (
             <div className={styles.studentList}>
               {filteredStudents.map((student) => (
-                <StudentCard key={student.id} student={student} onStatusChange={handleStatusChange} />
+                <StudentCard key={student.id} student={student} onStatusChange={handleStatusChange}
+                  historyExpanded={historyStudentId === student.id}
+                  onToggleHistory={() => setHistoryStudentId((id) => id === student.id ? null : student.id)} />
               ))}
             </div>
           ) : (

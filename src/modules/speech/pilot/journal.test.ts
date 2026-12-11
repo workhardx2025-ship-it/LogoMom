@@ -1,0 +1,91 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { comparisonStatus, readJournalEntry, readStudentJournal, saveJournalEntry, type JournalEntry } from "./journal";
+
+const first: JournalEntry = {
+  id: "attempt-first", studentId: "student-one", lessonId: "lesson-private", wordId: "ryba",
+  word: "рыба", position: "начало", recordedAt: "2026-03-01T10:00:00.000Z",
+  rating: "clear", tokens: null,
+};
+
+const createKey = () => crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+
+describe("private pilot journal", () => {
+  const values = new Map<string, string>();
+  const storage = {
+    get length() { return values.size; },
+    getItem: (name: string) => values.get(name) ?? null,
+    setItem: (name: string, value: string) => values.set(name, value),
+    key: (index: number) => Array.from(values.keys())[index] ?? null,
+  };
+  let key: CryptoKey;
+
+  beforeEach(async () => {
+    values.clear();
+    vi.stubGlobal("window", { localStorage: storage });
+    key = await createKey();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("retains concurrent attempts and returns only the selected student's entries, newest first", async () => {
+    const later = { ...first, id: "attempt-later", recordedAt: "2026-03-02T10:00:00.000Z" };
+    const other = { ...first, studentId: "student-two" };
+    await Promise.all([first, later, other].map((entry) => saveJournalEntry(key, entry)));
+    await expect(readStudentJournal(key, first.studentId)).resolves.toEqual([later, first]);
+    await expect(readStudentJournal(key, other.studentId)).resolves.toEqual([other]);
+    await expect(readJournalEntry(key, other.studentId, later.id)).resolves.toBeNull();
+  });
+
+  it("upgrades the original rating in place, including after a retry of the initial save", async () => {
+    const result = { ...first, tokens: ["r", "ɨ", "b", "ə"] };
+    await Promise.all([saveJournalEntry(key, first), saveJournalEntry(key, result)]);
+    await saveJournalEntry(key, first);
+    await expect(readJournalEntry(key, first.studentId, first.id)).resolves.toEqual(result);
+    await expect(saveJournalEntry(key, { ...result, rating: "repeat" })).rejects.toThrow();
+    expect(values.size).toBe(1);
+  });
+
+  it("uses fresh IVs, saves only journal fields and exposes no observation in storage", async () => {
+    const result = { ...first, tokens: ["ɾ", "ɨ", "b", "ə"] };
+    const recording = { ...result, audio: new Blob(["voice"]), score: 100 };
+    await saveJournalEntry(key, recording);
+    const [name, value] = Array.from(values.entries())[0];
+    for (const privateText of [first.studentId, first.id, first.word, first.lessonId!, result.tokens.join(","), first.recordedAt]) {
+      expect(name + value).not.toContain(privateText);
+    }
+    await saveJournalEntry(key, recording);
+    expect(value.split(".")[0]).not.toBe(values.get(name)!.split(".")[0]);
+    await expect(readJournalEntry(key, first.studentId, first.id)).resolves.toEqual(result);
+    await expect(readStudentJournal(await createKey(), first.studentId)).rejects.toThrow();
+  });
+
+  it("reports write failures and unreadable records", async () => {
+    vi.spyOn(storage, "setItem").mockImplementationOnce(() => { throw new Error("quota"); });
+    await expect(saveJournalEntry(key, first)).rejects.toThrow("quota");
+    await saveJournalEntry(key, first);
+    const [name] = values.keys();
+    values.set(name, "unreadable");
+    await expect(readStudentJournal(key, first.studentId)).rejects.toThrow();
+    await expect(saveJournalEntry(key, first)).rejects.toThrow();
+  });
+});
+
+it.each<[
+  JournalEntry["rating"], JournalEntry["tokens"], JournalEntry["position"], ReturnType<typeof comparisonStatus>,
+]>([
+  ["clear", ["r", "ɨ"], "начало", "agree"],
+  ["clear", ["r", "ɨ"], "конец", "disagree"],
+  ["repeat", ["r", "ɨ"], "конец", "agree"],
+  ["repeat", ["t", "o", "ɾ"], "конец", "disagree"],
+  ["clear", ["k", "ɾ", "o"], "середина", "agree"],
+  ["clear", ["r", "o", "ɾ"], "середина", "disagree"],
+  ["unsure", ["r"], "начало", "inconclusive"],
+  ["clear", null, "начало", "inconclusive"],
+  ["repeat", [], "конец", "inconclusive"],
+  ["repeat", ["r", "o"], "середина", "inconclusive"],
+])("compares rating %s and tokens %j in position %s", (rating, tokens, position, expected) => {
+  expect(comparisonStatus({ ...first, rating, tokens, position })).toBe(expected);
+});

@@ -103,6 +103,57 @@
   color: var(--muted);
 }
 
+.participant {
+  display: grid;
+  gap: 16px;
+  width: min(620px, 100%);
+  margin: 0 auto;
+  padding: clamp(20px, 5vw, 40px);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: white;
+  color: var(--ink);
+}
+
+.participant h1, .participant p {
+  margin: 0;
+}
+
+.participant p {
+  line-height: 1.5;
+}
+
+.participant form {
+  display: grid;
+  gap: 10px;
+}
+
+.participant label {
+  font-weight: 750;
+}
+
+.participant select, .participant button {
+  min-height: 44px;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 14px;
+  font: inherit;
+}
+
+.participant button {
+  justify-self: start;
+  background: var(--ink);
+  color: white;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.participant button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .disclaimer {
   width: min(980px, 100%);
   margin: 24px auto 0;
