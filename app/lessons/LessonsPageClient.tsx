@@ -88,8 +88,8 @@ export function LessonsPageClient() {
       </section>
 
       <p className={styles.pilotLink}>
-        <Link href="/lessons/speech-pilot">Пробное занятие со звуком «р» →</Link>
-        <span>Скажи «рыба», «корова» или «топор», когда увидишь это слово, и открой его картинку.</span>
+        <Link href="/lessons/speech-pilot">Тестовое занятие →</Link>
+        <span>Пройдите весь словарь или введите свои слова для проверки произношения.</span>
       </p>
 
       {data && data.lessons.length > 0 && (

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { WordExercise } from "@/src/modules/content/types";
+import { matchesRussianWord } from "@/src/modules/exercise/russian-word-match";
 import type { PilotRunMetrics } from "@/src/modules/speech/pilot/engine";
 import { writeLiveJournalEntry, type JournalEntry, type PilotRating } from "@/src/modules/speech/pilot/journal";
 
@@ -97,8 +98,12 @@ export function usePilotAttempt(studentId: string, lessonId?: string) {
         if (!run.signal.aborted && current.current) show({ ...current.current, message });
       }, run.signal);
       if (run.signal.aborted || !current.current) return;
+      const { entry } = current.current;
       const next: PilotAttempt = {
-        ...current.current, entry: { ...current.current.entry, tokens }, metrics, transcription: "ready", message: "",
+        ...current.current, entry: {
+          ...entry, tokens,
+          wholeWordMatch: entry.position === null ? matchesRussianWord(entry.word, tokens) : undefined,
+        }, metrics, transcription: "ready", message: "",
       };
       show(next);
       persist(next);

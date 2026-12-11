@@ -9,6 +9,12 @@ export const pilotRatingLabels: Record<PilotRating, string> = {
   unsure: "Затрудняюсь оценить",
 };
 
+const wholeWordRatings = { ...pilotRatingLabels, clear: "Слово произнесено верно" };
+
+export function ratingLabelsFor(position: WordExercise["targetPosition"]) {
+  return position === null ? wholeWordRatings : pilotRatingLabels;
+}
+
 export type JournalEntry = {
   id: string;
   studentId: string;
@@ -21,10 +27,16 @@ export type JournalEntry = {
   /** Older entries have a rating recorded before the result and omit this field. */
   ratingTiming?: "before_result" | "after_result";
   tokens: string[] | null;
+  /** Result of the experimental whole-word check at the time of this recording. */
+  wholeWordMatch?: boolean;
 };
 
 export function comparisonStatus(entry: JournalEntry): "agree" | "disagree" | "inconclusive" {
-  if (entry.rating === null || entry.rating === "unsure" || entry.tokens === null) return "inconclusive";
+  if (entry.rating === null || entry.rating === "unsure" || !entry.tokens?.length) return "inconclusive";
+  if (entry.position === null) {
+    if (entry.wholeWordMatch === undefined) return "inconclusive";
+    return (entry.rating === "clear") === entry.wholeWordMatch ? "agree" : "disagree";
+  }
   const { kind } = observePilotPosition(entry.tokens, entry.position);
   if (kind === "empty" || kind === "too-short") return "inconclusive";
   return (entry.rating === "clear") === (kind === "present") ? "agree" : "disagree";
@@ -73,16 +85,17 @@ async function mergeJournalEntry(key: CryptoKey, name: string, entry: JournalEnt
   const rating = saved?.rating ?? entry.rating;
   const ratingTiming = saved?.rating != null ? saved.ratingTiming : entry.ratingTiming;
   const tokens = saved?.tokens ?? entry.tokens;
-  if (saved && saved.rating === rating && saved.tokens === tokens) return;
+  const wholeWordMatch = saved?.wholeWordMatch ?? entry.wholeWordMatch;
+  if (saved && saved.rating === rating && saved.tokens === tokens && saved.wholeWordMatch === wholeWordMatch) return;
 
-  await encryptEntry(key, name, { ...(saved ?? entry), tokens, rating, ratingTiming });
+  await encryptEntry(key, name, { ...(saved ?? entry), tokens, rating, ratingTiming, wholeWordMatch });
 }
 
 async function encryptEntry(key: CryptoKey, name: string, entry: JournalEntry) {
   // Only these fields belong on disk. A recorder may also have an audio Blob in memory.
-  const { id, studentId, lessonId, wordId, word, position, recordedAt, tokens, rating, ratingTiming } = entry;
+  const { id, studentId, lessonId, wordId, word, position, recordedAt, tokens, rating, ratingTiming, wholeWordMatch } = entry;
   const payload = JSON.stringify({
-    id, studentId, lessonId, wordId, word, position, recordedAt, tokens, rating,
+    id, studentId, lessonId, wordId, word, position, recordedAt, tokens, rating, wholeWordMatch,
     ratingTiming: rating === null ? undefined : ratingTiming,
   });
   const iv = crypto.getRandomValues(new Uint8Array(12));

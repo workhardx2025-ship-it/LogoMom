@@ -75,11 +75,10 @@ export default function Home() {
 
       <section className="prototype-explainer" aria-labelledby="prototype-title">
         <div>
-          <h2 id="prototype-title">Как модель слышит звук «р»?</h2>
+          <h2 id="prototype-title">Как модель слышит слова?</h2>
         </div>
         <p>
-          В словах «рыба», «корова» и «топор» звук стоит в разных позициях.
-          Запишите слово и сравните свою оценку с транскрипцией в панели взрослого.{" "}
+          Выберите слова из словаря или введите свои. Запишите произношение и сравните свою оценку с транскрипцией в панели взрослого.{" "}
           <Link className="text-link" href="/lessons/speech-pilot">Открыть пробное занятие →</Link>
         </p>
       </section>

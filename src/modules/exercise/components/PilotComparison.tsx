@@ -3,12 +3,12 @@ import { useEffect, useRef, useState } from "react";
 import type { WordExercise } from "@/src/modules/content/types";
 import { runtimeLabel, secondsLabel } from "@/src/modules/speech/pilot/runtime-labels";
 import { approximateSounds } from "@/src/modules/speech/pilot/approximate-sounds";
-import { pilotRatingLabels, type PilotRating } from "@/src/modules/speech/pilot/journal";
+import { ratingLabelsFor, type PilotRating } from "@/src/modules/speech/pilot/journal";
 import { describePilotPosition, isPilotRToken } from "./pilot-observation";
 import type { PilotAttempt } from "./use-pilot-attempt";
 import styles from "./PilotComparison.module.css";
 
-const positionHints: Record<WordExercise["targetPosition"], string> = {
+const positionHints: Record<NonNullable<WordExercise["targetPosition"]>, string> = {
   начало: "в начале слова",
   середина: "в середине слова",
   конец: "в конце слова",
@@ -25,6 +25,7 @@ type Props = {
 export function PilotComparison({ attempt, showOutput, onRate, onRetrySave, onRetryTranscription }: Props) {
   const { audio, entry, transcription, message, storage } = attempt;
   const { tokens } = entry;
+  const ratingLabels = ratingLabelsFor(entry.position);
   const [selected, setSelected] = useState<PilotRating | null>(null);
   const playback = useRef<HTMLAudioElement>(null);
   const output = useRef<HTMLDivElement>(null);
@@ -81,11 +82,13 @@ export function PilotComparison({ attempt, showOutput, onRate, onRetrySave, onRe
               <p className={styles.label}>Фонетические метки модели (IPA)</p>
               <p className={styles.tokens} lang="und-fonipa">
                 {tokens.map((token, index) => (
-                  <span key={index}>{index > 0 && " "}{isPilotRToken(token) ? <mark>{token}</mark> : token}</span>
+                  <span key={index}>{index > 0 && " "}{entry.position && isPilotRToken(token) ? <mark>{token}</mark> : token}</span>
                 ))}
               </p>
             </div>
-            <p>{describePilotPosition(tokens, entry.position)}</p>
+            <p>{entry.position ? describePilotPosition(tokens, entry.position)
+              : entry.wholeWordMatch ? "Фонемы совпали со словом целиком."
+              : "Автоматическая проверка не подтвердила совпадение. Прослушайте запись."}</p>
           </>
         )}
         {attempt.metrics && (
@@ -98,13 +101,13 @@ export function PilotComparison({ attempt, showOutput, onRate, onRetrySave, onRe
       <audio ref={playback} controls controlsList="nodownload" preload="metadata" aria-label={`Запись слова «${entry.word}»`} />
       {entry.rating === null ? (
         <fieldset className={styles.choices}>
-          <legend>Как прозвучал «р» {positionHints[entry.position]} в слове «{entry.word}»?</legend>
+          <legend>{entry.position ? `Как прозвучал «р» ${positionHints[entry.position]} в слове «${entry.word}»?` : `Как прозвучало слово «${entry.word}»?`}</legend>
           <div className={styles.options}>
-            {(Object.keys(pilotRatingLabels) as PilotRating[]).map((value) => (
+            {(Object.keys(ratingLabels) as PilotRating[]).map((value) => (
               <label key={value}>
                 <input type="radio" name={`pilot-rating-${entry.id}`} checked={selected === value}
                   onChange={() => setSelected(value)} />
-                {pilotRatingLabels[value]}
+                {ratingLabels[value]}
               </label>
             ))}
           </div>
@@ -113,7 +116,7 @@ export function PilotComparison({ attempt, showOutput, onRate, onRetrySave, onRe
       ) : (
         <div>
           <strong>Ваша оценка {entry.ratingTiming === "after_result" ? "после" : "до"} результата модели</strong>
-          <p>{pilotRatingLabels[entry.rating]}</p>
+          <p>{ratingLabels[entry.rating]}</p>
         </div>
       )}
       {storage === "saving" && <p className={styles.note} role="status">Сохраняем в журнале ученика…</p>}

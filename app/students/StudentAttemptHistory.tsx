@@ -5,7 +5,7 @@ import { describePilotPosition } from "@/src/modules/exercise/components/pilot-o
 import { approximateSounds } from "@/src/modules/speech/pilot/approximate-sounds";
 import {
   comparisonStatus,
-  pilotRatingLabels,
+  ratingLabelsFor,
   readStudentJournal,
   type JournalEntry,
 } from "@/src/modules/speech/pilot/journal";
@@ -30,8 +30,10 @@ function Attempt({ entry }: { entry: JournalEntry }) {
         <time dateTime={entry.recordedAt}>{dateTime.format(new Date(entry.recordedAt))}</time>
       </div>
       <dl className={styles.attemptDetails}>
-        <dt>Позиция звука «р»</dt>
-        <dd>{entry.position} слова</dd>
+        {entry.position && <>
+          <dt>Позиция звука «р»</dt>
+          <dd>{entry.position} слова</dd>
+        </>}
         {approximate && (
           <>
             <dt>Примерно русскими буквами</dt>
@@ -42,12 +44,14 @@ function Attempt({ entry }: { entry: JournalEntry }) {
         <dd>{tokens === null
           ? "Транскрипция не получена."
           : tokens.length ? <span lang="und-fonipa">{tokens.join(" ")}</span> : "Пустая последовательность."}</dd>
-        <dt>Результат модели</dt>
-        <dd>{tokens === null ? "Результата пока нет." : describePilotPosition(tokens, entry.position)}</dd>
+        <dt>{entry.position ? "Результат модели" : "Проверка целого слова"}</dt>
+        <dd>{tokens === null ? "Результата пока нет." : entry.position ? describePilotPosition(tokens, entry.position)
+          : entry.wholeWordMatch === undefined ? "Нет данных о совпадении."
+          : entry.wholeWordMatch ? "Фонемы совпали со словом целиком." : "Совпадение не подтверждено."}</dd>
         <dt>Оценка взрослого{entry.rating !== null && (
           entry.ratingTiming === "after_result" ? " после результата модели" : " до результата модели"
         )}</dt>
-        <dd>{entry.rating === null ? "Оценка не добавлена." : pilotRatingLabels[entry.rating]}</dd>
+        <dd>{entry.rating === null ? "Оценка не добавлена." : ratingLabelsFor(entry.position)[entry.rating]}</dd>
         <dt>Сравнение с оценкой взрослого</dt>
         <dd><span className={styles.comparisonStatus} data-status={status}>{statusLabels[status]}</span></dd>
       </dl>

@@ -1,6 +1,6 @@
 import type { WordExercise } from "@/src/modules/content/types";
 
-type Position = WordExercise["targetPosition"];
+type Position = NonNullable<WordExercise["targetPosition"]>;
 
 const positionNames: Record<Position, string> = {
   начало: "В начале",

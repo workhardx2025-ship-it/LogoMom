@@ -14,7 +14,6 @@ import type {
   SpeechAnalysis,
   SpeechOutcome,
 } from "@/src/modules/speech/contracts";
-import { isPilotWord } from "@/src/modules/speech/pilot/words";
 import { prototypeSpeechAnalyzer } from "@/src/modules/speech/server/mock-speech-analyzer";
 
 import { AdultPilotGate } from "./AdultPilotGate";
@@ -121,14 +120,9 @@ export function ExercisePlayer({
   const onCompleteRef = useRef(onComplete);
 
   const currentWord = words[currentIndex];
-  const automaticWord = currentWord && isPilotWord(currentWord.id);
   const completed = phase === "finished";
   const busy = phase === "requesting" || phase === "recording" || phase === "analyzing";
-  const completedWords = completed
-    ? words.length
-    : phase === "accepted"
-      ? currentIndex + 1
-      : currentIndex;
+  const completedWords = stats.acceptedWords + stats.skippedWords;
   const progress = (completedWords / Math.max(words.length, 1)) * 100;
   const resetAccess = pilot.resetAccess;
   const resetCredential = useCallback(() => {
@@ -228,7 +222,7 @@ export function ExercisePlayer({
     const completed = await pilot.transcribe(attempt);
     if (!completed || alreadyAccepted) return;
     const { entry } = completed;
-    const accepted = entry.tokens !== null && matchesPilotWord(entry.wordId, entry.tokens);
+    const accepted = entry.wholeWordMatch ?? (entry.tokens !== null && matchesPilotWord(entry.wordId, entry.tokens));
     const outcome = accepted ? "accepted" : "uncertain";
     logAttempt({
       lessonId, studentId, wordId: entry.wordId, word: entry.word, outcome, source: "microphone", accepted,
@@ -254,7 +248,7 @@ export function ExercisePlayer({
 
     try {
       let result: AnalyzeResponse;
-      if (!simulation && isPilotWord(submittedWord.id)) {
+      if (!simulation) {
         const analysis = await prototypeSpeechAnalyzer.analyze({
           expectedWord: submittedWord.word,
           targetPhoneme: submittedWord.targetPhoneme,
@@ -278,7 +272,7 @@ export function ExercisePlayer({
         formData.append("wordId", submittedWord.id);
         formData.append("audio", audio, "attempt.webm");
         formData.append("durationMs", String(durationMs));
-        if (simulation) formData.append("simulation", simulation);
+        formData.append("simulation", simulation);
 
         const response = await fetch("/api/speech/analyze", { method: "POST", body: formData });
         if (!response.ok) throw new Error("analysis_failed");
@@ -521,13 +515,12 @@ export function ExercisePlayer({
           <p className={styles.kicker}>Занятие · {childName}</p>
           <h1 className={styles.title}>{lessonTitle ?? `Тренируем звук «${targetSound}»`}</h1>
           <p className={styles.lessonSettings}>
-            {mode === "read" ? "Чтение" : "Повторение"} · {automaticWord
-              ? "проверяем слово и звук «р»"
-              : evaluationMode === "full_word" ? "оцениваем всё слово" : "оцениваем целевой звук"}
+            {mode === "read" ? "Чтение" : "Повторение"} · {currentWord.targetPosition && evaluationMode === "target_only"
+              ? "проверяем слово и звук «р»" : "проверяем всё слово"}
           </p>
         </div>
         <span className={styles.progressText}>
-          {completed ? words.length : currentIndex + 1} / {words.length}
+          {completed ? completedWords : currentIndex + 1} / {words.length}
         </span>
       </div>
 
@@ -542,7 +535,7 @@ export function ExercisePlayer({
         <div className={styles.progressValue} style={{ width: `${progress}%` }} />
       </div>
 
-      {(!completed || pilot.attempt) && words.some((word) => isPilotWord(word.id)) && (
+      {(!completed || pilot.attempt) && (
         <AdultPilotGate
           key={sessionNumber}
           allowSetup={!pilot.attempt}
@@ -560,11 +553,14 @@ export function ExercisePlayer({
               onRetrySave={pilot.retrySave}
               onRetryTranscription={phase === "uncertain" ? () => { if (pilot.attempt) void checkPilotWord(pilot.attempt); } : undefined}
             />
-          ) : !isPilotWord(currentWord.id) && <p>Распознавание доступно для слов «рыба», «корова» и «топор».</p>}
-          {automaticWord && phase === "uncertain" && (
+          ) : null}
+          {phase === "uncertain" && (
             <button type="button" onClick={acceptByAdult}>Подтвердить и открыть картинку</button>
           )}
-          {automaticWord && simulationControls}
+          {simulationControls}
+          {speechPilot && phase === "ready" && currentIndex > 0 && (
+            <button type="button" onClick={() => setPhase("finished")}>Завершить занятие сейчас</button>
+          )}
         </AdultPilotGate>
       )}
 
@@ -575,7 +571,7 @@ export function ExercisePlayer({
             <p className={styles.kicker}>Урок завершён</p>
             <h2>Готово, {childName}!</h2>
             <p>
-              Пройдено слов: {words.length}. Принято: {stats.acceptedWords}, пропущено: {stats.skippedWords}.
+              Пройдено слов: {completedWords} из {words.length}. Принято: {stats.acceptedWords}, пропущено: {stats.skippedWords}.
             </p>
             <button className={styles.primaryButton} type="button" onClick={restart}>
               Пройти ещё раз
@@ -611,7 +607,7 @@ export function ExercisePlayer({
                       : phase === "recording"
                         ? "Скажи слово и сделай паузу"
                         : phase === "analyzing"
-                          ? automaticWord ? "Слушаем запись…" : "Проверяем качество записи…"
+                          ? "Слушаем запись…"
                           : speechPilot && !pilot.enabled ? "Сначала включите показ для взрослого" : "Нажми и скажи слово"}
                   </span>
                 </>
@@ -642,9 +638,6 @@ export function ExercisePlayer({
                     : pilot.attempt ? "Произнеси слово ещё раз, когда будешь готов."
                     : "Подтвердите попытку, чтобы открыть картинку, или повторите слово."}</p>
                   <div className={styles.resultActions}>
-                    {!automaticWord && <button className={styles.primaryButton} type="button" onClick={acceptByAdult}>
-                      Подтвердить
-                    </button>}
                     <button className={styles.quietButton} type="button" onClick={pilot.attempt ? startRecording : repeatAttempt}>
                       Повторить
                     </button>
@@ -673,7 +666,7 @@ export function ExercisePlayer({
                   <div className={styles.rewardPlaceholder} aria-hidden="true">{currentIndex + 1}</div>
                   <h3>{phase === "analyzing" ? "Проверяем запись" : "Какая картинка спряталась?"}</h3>
                   <p>{phase === "analyzing" && pilot.attempt ? pilot.attempt.message
-                    : automaticWord ? "Скажи слово целиком, чтобы открыть картинку." : "Картинку открывает взрослый."}</p>
+                    : "Скажи слово целиком, чтобы открыть картинку."}</p>
                 </>
               )}
             </div>
@@ -688,14 +681,10 @@ export function ExercisePlayer({
             <div>
               <strong>Как проверяется запись</strong>
               <p>
-                {automaticWord
-                  ? "Игра распознаёт слово на этом устройстве. При первом запуске загрузится около 250 МБ. Чтобы сохранять транскрипции в журнале, введите код взрослого в начале урока."
-                  : "Игра проверяет длительность и объём аудио. Решение о произношении принимает взрослый."}
+                Игра распознаёт слово на этом устройстве. При первом запуске загрузится около 250 МБ. Чтобы сохранять транскрипции в журнале, введите код взрослого в начале урока.
               </p>
             </div>
           </div>}
-
-          {!automaticWord && simulationControls}
 
           {!busy && phase !== "accepted" && (
             <button className={styles.skipButton} type="button" onClick={skipWord}>

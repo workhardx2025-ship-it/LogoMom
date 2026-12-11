@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { getPrototypeWords } from "@/src/modules/content/word-repository";
+import { getAllWords } from "@/src/modules/content/word-repository";
 import type { WordExercise } from "@/src/modules/content/types";
 import { createLesson, ensureSeedLessons } from "@/src/modules/lessons";
 import type { LessonEvaluationMode, LessonMode } from "@/src/modules/lessons";
@@ -13,13 +13,13 @@ import styles from "./new-lesson.module.css";
 
 const MIN_WORDS = 6;
 const MAX_WORDS = 12;
-const allWords = getPrototypeWords(100).filter((word) => word.targetPhoneme === "р");
+const allWords = getAllWords().filter((word) => word.targetPhoneme === "р");
 
 type LessonBuilderProps = {
   initialStudentId?: string;
 };
 
-type PositionFilter = "all" | WordExercise["targetPosition"];
+type PositionFilter = "all" | NonNullable<WordExercise["targetPosition"]>;
 
 function getSelectionHint(count: number): string {
   if (count < MIN_WORDS) {

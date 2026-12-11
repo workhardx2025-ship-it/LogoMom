@@ -5,7 +5,7 @@ export type WordExercise = {
   word: string;
   theme: string;
   targetPhoneme: string;
-  targetPosition: "начало" | "середина" | "конец";
+  targetPosition: "начало" | "середина" | "конец" | null;
   rewardSymbol: string;
   prompt: string;
   rules: {

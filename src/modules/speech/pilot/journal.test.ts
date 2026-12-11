@@ -103,6 +103,19 @@ describe("private pilot journal", () => {
     await expect(readStudentJournal(key, first.studentId)).rejects.toThrow();
     await expect(saveJournalEntry(key, first)).rejects.toThrow();
   });
+
+  it("keeps the original full-word result for a custom word when the adult rates it later", async () => {
+    const recorded: JournalEntry = { ...first, word: "мама", wordId: "custom:мама", position: null,
+      tokens: ["m", "a", "m", "ə"], wholeWordMatch: true, rating: null };
+    await writeLiveJournalEntry(key, recorded);
+    await saveJournalEntry(key, { ...recorded, wholeWordMatch: undefined, rating: "repeat" });
+    const [rated] = await readStudentJournal(key, first.studentId);
+    expect(rated.wholeWordMatch).toBe(true);
+    expect(comparisonStatus(rated)).toBe("disagree");
+    expect(comparisonStatus({ ...rated, wholeWordMatch: false })).toBe("agree");
+    expect(comparisonStatus({ ...rated, wholeWordMatch: undefined })).toBe("inconclusive");
+    expect(comparisonStatus({ ...rated, tokens: [] })).toBe("inconclusive");
+  });
 });
 
 it.each<[

@@ -132,13 +132,29 @@
   font-weight: 750;
 }
 
-.participant select, .participant button {
+.participant select, .participant textarea, .participant button {
   min-height: 44px;
   max-width: 100%;
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 8px 14px;
   font: inherit;
+}
+
+.participant textarea {
+  resize: vertical;
+  min-width: 0;
+}
+
+.participant summary {
+  cursor: pointer;
+  padding-block: 6px;
+}
+
+.participant .wordPreview {
+  max-height: 12rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
 }
 
 .participant button {
