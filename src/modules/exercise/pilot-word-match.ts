@@ -1,4 +1,4 @@
-// Each slot is one decoded CTC token. A match accounts for the whole recording.
+// Each slot represents a sound in the expected word.
 type WordPattern = readonly (readonly string[])[];
 
 const hardR = ["r", "ɾ"];
@@ -24,8 +24,14 @@ const patterns = new Map<string, readonly WordPattern[]>([
 
 export function matchesPilotWord(wordId: string, rawTokens: readonly string[]): boolean {
   const candidates = patterns.get(wordId);
-  return candidates?.some((pattern) =>
-    rawTokens.length === pattern.length &&
-    pattern.every((allowed, index) => allowed.includes(rawTokens[index]))
-  ) ?? false;
+  if (!candidates) return false;
+  // CTC can split a sustained «р» into adjacent trill or tap labels.
+  // Keep the original transcript for the adult and journal.
+  const sounds = rawTokens.filter((token, index) =>
+    index === 0 || !hardR.includes(token) || !hardR.includes(rawTokens[index - 1])
+  );
+  return candidates.some((pattern) =>
+    sounds.length === pattern.length &&
+    pattern.every((allowed, index) => allowed.includes(sounds[index]))
+  );
 }

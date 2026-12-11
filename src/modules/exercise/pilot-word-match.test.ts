@@ -15,10 +15,23 @@ describe("pilot word rewards", () => {
   });
 
   it.each([
+    ["ryba", ["r", "r", "i", "b", "a"]],
+    ["korova", ["k", "ɐ", "ɾ", "r", "o", "v", "ə"]],
+    ["topor", ["t", "ɐ", "p", "o", "r", "ɾ", "r"]],
+  ] as const)("accepts adjacent hard-r labels for %s and preserves the transcript", (id, tokens) => {
+    expect(matchesPilotWord(id, Object.freeze(tokens))).toBe(true);
+  });
+
+  it.each([
     ["roza", ["r", "o", "z", "ə"]],
     ["ryba", []],
     ["ryba", ["r"]],
     ["ryba", ["r", "o", "z", "ə"]],
+    ["ryba", ["r", "r", "o", "z", "ə"]],
+    ["ryba", ["r", "i", "r", "b", "a"]],
+    ["ryba", ["r", "r", "i", "b", "b", "a"]],
+    ["korova", ["r", "r", "k", "a", "o", "v", "a"]],
+    ["topor", ["t", "a", "p", "o", "r", "ʁ"]],
     ["ryba", ["r", "ɨ", "b"]],
     ["ryba", ["ɹ", "iː", "v", "a"]],
     ["ryba", ["rʲ", "ɨ", "b", "ə"]],

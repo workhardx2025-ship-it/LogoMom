@@ -125,7 +125,6 @@
 
 .recordButton:focus-visible,
 .primaryButton:focus-visible,
-.secondaryButton:focus-visible,
 .quietButton:focus-visible,
 .skipButton:focus-visible,
 .prototypeActions button:focus-visible {
@@ -236,7 +235,6 @@
 }
 
 .primaryButton,
-.secondaryButton,
 .quietButton {
   min-height: 48px;
   border-radius: 14px;
@@ -251,12 +249,6 @@
   color: #fff;
 }
 
-.secondaryButton {
-  border: 0;
-  background: var(--ink, #273238);
-  color: #fff;
-}
-
 .quietButton {
   border: 1px solid rgba(39, 50, 56, 0.16);
   background: #fff;
@@ -264,7 +256,6 @@
 }
 
 .primaryButton:hover,
-.secondaryButton:hover,
 .quietButton:hover {
   transform: translateY(-1px);
 }
@@ -439,7 +430,6 @@
   .progressValue,
   .recordButton,
   .primaryButton,
-  .secondaryButton,
   .quietButton {
     transition: none;
   }

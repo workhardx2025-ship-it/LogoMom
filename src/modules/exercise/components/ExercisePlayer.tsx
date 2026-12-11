@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type { EvaluationMode, WordExercise } from "@/src/modules/content/types";
 import { watchForEndOfWord } from "@/src/modules/exercise/end-of-word";
@@ -73,6 +73,7 @@ type SessionStats = {
 };
 
 const MAX_RECORDING_MS = 8_000;
+const MIN_REWARD_DISPLAY_MS = 1_800;
 
 function createAttemptId(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
@@ -95,12 +96,15 @@ export function ExercisePlayer({
   onComplete,
 }: ExercisePlayerProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [sessionNumber, setSessionNumber] = useState(0);
   const [phase, setPhase] = useState<Phase>("ready");
   const [error, setError] = useState<string | null>(null);
   const [latestAnalysis, setLatestAnalysis] = useState<SpeechAnalysis | null>(null);
   const pilot = usePilotAttempt(studentId, lessonId);
   const readiness = useModelReadiness(pilot.prewarm);
   const resultPanelRef = useRef<HTMLDivElement>(null);
+  const promptRef = useRef<HTMLDivElement>(null);
+  const scrollAfterReward = useRef(false);
   const loggedRecording = useRef<string | null>(null);
   const [stats, setStats] = useState<SessionStats>({
     acceptedWords: 0,
@@ -139,17 +143,49 @@ export function ExercisePlayer({
     stopMeterRef.current?.();
     if (recordingTimeoutRef.current) clearTimeout(recordingTimeoutRef.current);
     resetAccess();
-    setPhase((previous) => previous === "accepted" ? previous : "ready");
+    setPhase((previous) => previous === "accepted" || previous === "finished" ? previous : "ready");
   }, [resetAccess]);
 
   useEffect(() => {
     onCompleteRef.current = onComplete;
   }, [onComplete]);
 
+  const advanceAfterReward = useEffectEvent(() => {
+    if (!pilot.enabled) pilot.clear();
+    scrollAfterReward.current = true;
+    moveNext();
+  });
+
   useEffect(() => {
-    if (phase !== "accepted" || document.activeElement?.closest("form, fieldset")) return;
-    resultPanelRef.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
-  }, [phase]);
+    if (phase !== "accepted") return;
+    const panel = resultPanelRef.current;
+    if (!document.activeElement?.closest("form, fieldset, audio")) {
+      panel?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    }
+
+    // Let every part of the picture finish, and leave static rewards visible too.
+    const animations = panel?.getAnimations?.({ subtree: true }) ?? [];
+    let active = true;
+    let timer: number;
+    const displayTime = new Promise<void>((resolve) => {
+      timer = window.setTimeout(resolve, MIN_REWARD_DISPLAY_MS);
+    });
+    void Promise.allSettled([displayTime, ...animations.map((animation) => animation.finished)]).then(() => {
+      if (active) advanceAfterReward();
+    });
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [phase, currentIndex]);
+
+  useEffect(() => {
+    if (!scrollAfterReward.current) return;
+    scrollAfterReward.current = false;
+    if (!document.activeElement?.closest("form, fieldset, audio")) {
+      promptRef.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    }
+  }, [phase, currentIndex]);
 
   useEffect(() => {
     if (phase !== "finished" || completionReportedRef.current) return;
@@ -369,7 +405,6 @@ export function ExercisePlayer({
   }
 
   function moveNext() {
-    pilot.clear();
     if (currentIndex >= words.length - 1) {
       setPhase("finished");
       return;
@@ -391,6 +426,7 @@ export function ExercisePlayer({
   function skipWord() {
     if (!currentWord) return;
 
+    pilot.clear();
     logAttempt({
       lessonId,
       studentId,
@@ -440,6 +476,7 @@ export function ExercisePlayer({
 
   function restart() {
     completionReportedRef.current = false;
+    setSessionNumber((number) => number + 1);
     pilot.resetAccess();
     setCurrentIndex(0);
     setPhase("ready");
@@ -464,7 +501,7 @@ export function ExercisePlayer({
   const instruction =
     mode === "read" ? "Прочитай слово вслух" : "Повтори слово за взрослым";
   const resultMessage = latestAnalysis?.message ?? error;
-  const simulationControls = !speechPilot && phase !== "accepted" && (
+  const simulationControls = !speechPilot && !completed && phase !== "accepted" && (
     <details className={styles.prototypeControls}>
       <summary>Панель взрослого: смоделировать результат</summary>
       <p>Эти кнопки нужны для проверки всех состояний интерфейса.</p>
@@ -505,22 +542,23 @@ export function ExercisePlayer({
         <div className={styles.progressValue} style={{ width: `${progress}%` }} />
       </div>
 
-      {!completed && words.some((word) => isPilotWord(word.id)) && (
+      {(!completed || pilot.attempt) && words.some((word) => isPilotWord(word.id)) && (
         <AdultPilotGate
+          key={sessionNumber}
           allowSetup={!pilot.attempt}
           openLabel="Включить показ для взрослого"
           onUnlock={pilot.unlock}
           onCredentialChange={resetCredential}
         >
           {!pilot.attempt && pilot.prewarm && <p role="status">{readiness}</p>}
-          {pilot.attempt && pilot.attempt.entry.wordId === currentWord.id ? (
+          {pilot.attempt ? (
             <PilotComparison
               key={pilot.attempt.entry.id}
               attempt={pilot.attempt}
               showOutput={phase === "uncertain"}
               onRate={pilot.rate}
               onRetrySave={pilot.retrySave}
-              onRetryTranscription={() => { if (pilot.attempt) void checkPilotWord(pilot.attempt); }}
+              onRetryTranscription={phase === "uncertain" ? () => { if (pilot.attempt) void checkPilotWord(pilot.attempt); } : undefined}
             />
           ) : !isPilotWord(currentWord.id) && <p>Распознавание доступно для слов «рыба», «корова» и «топор».</p>}
           {automaticWord && phase === "uncertain" && (
@@ -532,7 +570,7 @@ export function ExercisePlayer({
 
       <div className={styles.card} aria-live="polite">
         {completed ? (
-          <div className={styles.completion}>
+          <div className={styles.completion} ref={promptRef}>
             <span className={styles.completionMark} aria-hidden="true">✓</span>
             <p className={styles.kicker}>Урок завершён</p>
             <h2>Готово, {childName}!</h2>
@@ -545,7 +583,7 @@ export function ExercisePlayer({
           </div>
         ) : (
           <>
-            <div className={styles.promptPanel}>
+            <div className={styles.promptPanel} ref={promptRef}>
               <p className={styles.promptLabel}>{instruction}</p>
               <h2 className={styles.targetWord}>{currentWord.word}</h2>
               <p className={styles.targetHint}>
@@ -594,9 +632,6 @@ export function ExercisePlayer({
                 <>
                   <RewardPicture wordId={currentWord.id} label={currentWord.word} fallback={currentWord.rewardSymbol} />
                   <h3>Слово принято</h3>
-                  <button className={styles.secondaryButton} type="button" onClick={moveNext}>
-                    {currentIndex === words.length - 1 ? "Завершить урок" : "Следующее слово"}
-                  </button>
                 </>
               ) : phase === "uncertain" ? (
                 <>

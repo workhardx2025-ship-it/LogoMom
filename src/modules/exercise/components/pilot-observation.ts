@@ -8,6 +8,13 @@ const positionNames: Record<Position, string> = {
   конец: "В конце",
 };
 
+// Each character in the mask is one model token. A middle run must have another sound on both sides.
+const repeatedR: Record<Position, RegExp> = {
+  начало: /^rr/,
+  середина: /-r{2,}-/,
+  конец: /rr$/,
+};
+
 export function isPilotRToken(token: string): boolean {
   return token === "r" || token === "ɾ";
 }
@@ -37,6 +44,10 @@ export function describePilotPosition(tokens: string[], position: Position): str
   }
   const location = positionNames[position];
   if (observation.kind === "present") {
+    const mask = tokens.map((token) => isPilotRToken(token) ? "r" : "-").join("");
+    if (repeatedR[position].test(mask)) {
+      return `${location} последовательности модель отметила несколько «р» подряд. При проверке слова игра считает их одним звуком «р».`;
+    }
     return `${location} последовательности модель отметила «р» ([${observation.token}]).`;
   }
   return `${location} последовательности модель не выдала метку [r] или [ɾ] для «р».`;

@@ -18,7 +18,7 @@ type Props = {
   showOutput: boolean;
   onRate: (rating: PilotRating) => void;
   onRetrySave: () => void;
-  onRetryTranscription: () => void;
+  onRetryTranscription?: () => void;
 };
 
 export function PilotComparison({ attempt, showOutput, onRate, onRetrySave, onRetryTranscription }: Props) {
@@ -48,6 +48,7 @@ export function PilotComparison({ attempt, showOutput, onRate, onRetrySave, onRe
   return (
     <div className={styles.comparison}>
       <div className={styles.output} role="status" ref={output}>
+        <p className={styles.label}>Запись слова «{entry.word}»</p>
         <h3>{tokens === null ? "Распознавание записи" : "Модель услышала"}</h3>
         {tokens === null ? (
           transcription === "working" ? (
@@ -60,7 +61,9 @@ export function PilotComparison({ attempt, showOutput, onRate, onRetrySave, onRe
           ) : (
             <>
               <p role="alert">{message}</p>
-              <button type="button" onClick={onRetryTranscription}>Повторить распознавание</button>
+              {onRetryTranscription && (
+                <button type="button" onClick={onRetryTranscription}>Повторить распознавание</button>
+              )}
             </>
           )
         ) : tokens.length === 0 ? (

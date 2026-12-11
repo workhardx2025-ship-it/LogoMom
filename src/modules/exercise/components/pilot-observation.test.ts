@@ -20,4 +20,14 @@ describe("pilot observations", () => {
     expect(describePilotPosition(["ɾ", "ə"], "середина")).toContain("трудно сравнить");
     expect(describePilotPosition(["rʲ", "ɨ", "b", "ə"], "начало")).toContain("не выдала");
   });
+
+  it("explains repeated target labels only for a run at the expected position", () => {
+    const hint = "игра считает их одним звуком «р»";
+    expect(describePilotPosition(["r", "r", "i", "b", "a"], "начало")).toContain(hint);
+    expect(describePilotPosition(["k", "a", "ɾ", "r", "ɾ", "o", "v", "a"], "середина")).toContain(hint);
+    expect(describePilotPosition(["t", "a", "p", "o", "ɾ", "r"], "конец")).toContain(hint);
+    expect(describePilotPosition(["r", "r", "r", "a", "r", "r"], "середина")).not.toContain(hint);
+    expect(describePilotPosition(["r", "i", "r", "b", "a"], "начало")).not.toContain(hint);
+    expect(describePilotPosition(["r", "rʲ", "i", "b", "a"], "начало")).not.toContain(hint);
+  });
 });
